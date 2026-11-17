@@ -90,6 +90,13 @@ Considered and dropped:
 | 2026-11-17 | GPU budget read as the full scope (about 42 hours); miss sets sampled to 100 each only if runtime forces it | designer's reading of the owner's "yes"; open to correction |
 
 | 2026-11-17 | Implementation plan written: `docs/superpowers/plans/2026-11-17-backstop.md`. Awaiting owner review and choice of execution method | designer |
+| 2026-11-17 | Execution: subagent-driven | owner |
+
+| 2026-11-17 | Spike done (qwen2.5:7b, 50 pilot tasks, exploratory): stop rule not triggered. `study/analysis/spike_report.txt`, `evidence/outputs/spike_explore.txt` | designer |
+| 2026-11-17 | Nudge wording kept as piloted; refusal budget kept at 2 (a budget of 1 would have lost 4 of N2's 8 recoveries vs 3 of N1's 13). Disclosed cost: N2's "tell me why" exit is not honoured on the first explanation | owner ("agree with all") |
+| 2026-11-17 | Miss sets sampled to 100 each (`MISS_SAMPLE = 100`): measured speeds put the full scope near 56 GPU hours; sampled is about 44. Stop-correct turns fall to 101 per set | owner |
+| 2026-11-17 | Reading for "H2 and H4 hold, H1 does not": "mixed: both nudges help, ordering inconsistent" | owner (designer's suggested label) |
+| 2026-11-17 | Recovery (B) primary = clean history; all trigger turns secondary | owner (confirmed designer's ruling) |
 
 ## Seam in the existing harness (2026-11-17)
 

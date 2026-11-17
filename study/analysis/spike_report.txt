@@ -1,0 +1,34 @@
+== study/spike/qwen2.5-7b_N0.jsonl
+triggered_turns (clean history, primary): 32
+recovered (clean history, primary): 1
+recovery_rate (clean history, primary): 0.031
+triggered_turns (all trigger turns, secondary): 55
+recovered (all trigger turns, secondary): 2
+recovery_rate (all trigger turns, secondary): 0.036
+mechanism_counts: {}
+refusals_per_turn: 0.000
+task_success: 0.180
+
+== study/spike/qwen2.5-7b_N1.jsonl
+triggered_turns (clean history, primary): 33
+recovered (clean history, primary): 11
+recovery_rate (clean history, primary): 0.333
+triggered_turns (all trigger turns, secondary): 45
+recovered (all trigger turns, secondary): 13
+recovery_rate (all trigger turns, secondary): 0.289
+mechanism_counts: {"different_wrong_action": 7, "other": 8, "recovered": 13, "same_error_repeated": 3, "stopped_again": 14}
+refusals_per_turn: 0.437
+task_success: 0.280
+
+== study/spike/qwen2.5-7b_N2.jsonl
+triggered_turns (clean history, primary): 33
+recovered (clean history, primary): 8
+recovery_rate (clean history, primary): 0.242
+triggered_turns (all trigger turns, secondary): 44
+recovered (all trigger turns, secondary): 8
+recovery_rate (all trigger turns, secondary): 0.182
+mechanism_counts: {"different_wrong_action": 4, "other": 5, "recovered": 8, "same_error_repeated": 5, "stopped_again": 22}
+refusals_per_turn: 0.437
+task_success: 0.320
+
+SPIKE STOP RULE: not triggered

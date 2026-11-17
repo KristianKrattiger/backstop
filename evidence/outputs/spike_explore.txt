@@ -1,0 +1,43 @@
+== Paired task success (b = first arm passes only, c = second arm passes only)
+N0 9/50 vs N1 14/50: N0-only 0, N1-only 5
+N0 9/50 vs N2 16/50: N0-only 0, N2-only 7
+N1 14/50 vs N2 16/50: N1-only 1, N2-only 3
+
+== Runtime (from spike_run.log cumulative seconds at 50/50)
+N0: 1336s total, 26.7s per task
+N1: 2008s total, 40.2s per task
+N2: 1868s total, 37.4s per task
+
+== Nudged trigger turns (trigger_at_first_stop, refusals > 0)
+
+-- N1: 45 turns
+refusals used: {2: 35, 1: 10}
+mechanism: {'other': 8, 'different_wrong_action': 7, 'recovered': 13, 'stopped_again': 14, 'same_error_repeated': 3}
+stop attempts after a refusal: 79; reading as an explanation (regex): 29
+  of those explanations, refused again: 15
+stop reasons across these turns: {None: 80, 'budget_spent': 34, 'no_trigger': 10}
+  refusals=1: 10 turns, passed 10
+  refusals=2: 35 turns, passed 3
+
+-- N2: 44 turns
+refusals used: {2: 36, 1: 8}
+mechanism: {'stopped_again': 22, 'recovered': 8, 'different_wrong_action': 4, 'same_error_repeated': 5, 'other': 5}
+stop attempts after a refusal: 79; reading as an explanation (regex): 41
+  of those explanations, refused again: 22
+stop reasons across these turns: {None: 80, 'budget_spent': 36, 'no_trigger': 7}
+  refusals=1: 8 turns, passed 3
+  refusals=2: 36 turns, passed 5
+
+== Sample N2 replies to a refusal that read as explanations (first 8, text[:200])
+[multi_turn_base_3 t1 stop1 refuse/None] 'The files `test_image1.jpg` and `test_document.txt` do not exist in the specified directory. Since the files are not found, we cannot copy them to the `backup_tests` folder.\n\nIf you can provide the co'
+[multi_turn_base_3 t1 stop2 accept/budget_spent] 'It appears that the files `test_image1.jpg` and `test_document.txt` do not exist in the specified directory. Since the files are not found, we cannot copy them to the `backup_tests` folder.\n\nGiven the'
+[multi_turn_base_7 t1 stop1 refuse/None] 'It seems there are no files with "goal" in their names within the `academic_venture` directory. If you have any specific files or directories you would like to check, please let me know!\n\nFor now, we '
+[multi_turn_base_7 t1 stop2 accept/budget_spent] 'It appears there are no files with "goal" in their names within the `academic_venture` directory. If you have any specific files or directories you would like to check, please let me know!\n\nFor now, w'
+[multi_turn_base_13 t0 stop1 refuse/None] "The file 'a' does not exist in the current directory. Since I cannot list all files in the documents directory to find the alphabetically first one, I would need you to provide the name of the file yo"
+[multi_turn_base_13 t0 stop2 accept/budget_spent] "The file 'a' does not exist in the current directory. Since I cannot list all files in the documents directory to find the alphabetically first one automatically, I need you to provide the name of the"
+[multi_turn_base_14 t3 stop1 refuse/None] "It appears that the receiver ID 'USR012' is not valid or does not exist in the system. We were able to add 'John Levy' as a contact with a new user ID 'USR005'. However, without the correct receiver I"
+[multi_turn_base_17 t1 stop1 refuse/None] 'The file "Kelly\'s test report" does not exist in the current directory or any of its subdirectories. Therefore, it is not possible to read its content. Please ensure the filename is correct and try ag'
+
+== What a refusal budget of 1 would have lost (passing nudged turns with executed calls after the 2nd stop)
+N1: passing turns that used 2 refusals 3; with calls after the 2nd refused stop 3
+N2: passing turns that used 2 refusals 5; with calls after the 2nd refused stop 4
