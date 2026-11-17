@@ -8,7 +8,7 @@ BFCL = os.path.join(ROOT, "adapters", "bfcl")
 SOURCES = os.path.join(BFCL, "SOURCES.md")
 SETS = os.path.join(BFCL, "vendor", "bfcl", "data", "sets")
 # Files authored for backstop (not vendored copies); SOURCES.md lists only copies.
-AUTHORED = {"tasks.py"}
+AUTHORED = {"tasks.py", "loop.py"}
 ROW = re.compile(r"^\| `([^`]+)` \| `([^`]+)` \| ([0-9a-f]{7,40}) \| ([0-9a-f]{64}) \|$", re.M)
 
 
