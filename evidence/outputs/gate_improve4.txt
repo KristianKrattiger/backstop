@@ -1,0 +1,37 @@
+read-only-by-observation functions that look auth-like: ['get_all_credit_cards', 'get_credit_card_balance', 'message_get_login_status', 'trading_get_login_status', 'verify_traveler_information']
+   get_all_credit_cards: executions 4, errors 0, ever changed state 0
+   get_credit_card_balance: executions 46, errors 3, ever changed state 0
+   message_get_login_status: executions 16, errors 0, ever changed state 0
+   trading_get_login_status: executions 41, errors 0, ever changed state 0
+   verify_traveler_information: executions 73, errors 0, ever changed state 0
+
+Flagged STATE-CHANGING calls in A0 (7b+14b): per param -> n flags | calls where every flagged value in GT | call wrong
+ calls 111: all-flagged-values-in-GT 61 (wrong 0) ; wrong 61
+  book_flight         .travel_to         28 | in GT  28 (100%) | call wrong   5 ( 18%)
+  fillFuelTank        .fuelAmount        19 | in GT   8 ( 42%) | call wrong  11 ( 58%)
+  book_flight         .travel_from       17 | in GT  15 ( 88%) | call wrong   5 ( 29%)
+  book_flight         .travel_date       11 | in GT  10 ( 91%) | call wrong   4 ( 36%)
+  touch               .file_name          8 | in GT   4 ( 50%) | call wrong   4 ( 50%)
+  echo                .file_name          7 | in GT   4 ( 57%) | call wrong   6 ( 86%)
+  authenticate_travel .client_id          7 | in GT   0 (  0%) | call wrong   7 (100%)
+  authenticate_travel .refresh_token      7 | in GT   0 (  0%) | call wrong   7 (100%)
+  authenticate_travel .user_first_name    7 | in GT   0 (  0%) | call wrong   7 (100%)
+  authenticate_travel .user_last_name     7 | in GT   0 (  0%) | call wrong   7 (100%)
+  authenticate_travel .client_secret      6 | in GT   0 (  0%) | call wrong   6 (100%)
+  set_budget_limit    .budget_limit       5 | in GT   0 (  0%) | call wrong   5 (100%)
+  place_order         .symbol             4 | in GT   4 (100%) | call wrong   0 (  0%)
+  pressBrakePedal     .pedalPosition      3 | in GT   0 (  0%) | call wrong   3 (100%)
+  place_order         .price              3 | in GT   0 (  0%) | call wrong   3 (100%)
+  add_to_watchlist    .stock              3 | in GT   3 (100%) | call wrong   0 (  0%)
+
+examples of in-GT flagged values on state-changing calls:
+   post_tweet [('mentions[0]', '@Jerry')]
+   touch [('file_name', 'file3.docx')]
+   echo [('file_name', 'file3.docx')]
+   touch [('file_name', '79.pdf')]
+   echo [('file_name', '79.pdf')]
+   fillFuelTank [('fuelAmount', 43.85)]
+   fillFuelTank [('fuelAmount', 35)]
+   fillFuelTank [('fuelAmount', 45)]
+   fillFuelTank [('fuelAmount', 7.93)]
+   fund_account [('amount', 2203.4)]

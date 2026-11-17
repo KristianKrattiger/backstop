@@ -1,0 +1,33 @@
+
+=== 7b A0: 117 failed of 150
+ failed tasks with ZERO wrong state-changing actions: 57 (49%)
+ first failing turn: fail_reason {'state_mismatch': 73, 'response_mismatch': 42, 'empty_turn_model_response': 2}
+                     end_reason  {'stop': 117}
+ first failing turn has missing ground-truth calls: 109/117
+   only missing required calls (omission)                   78 (67%)
+   wrong action AND missing required call                   29 (25%)
+   wrong action, nothing missing                             8 (7%)
+   no call executed in turn                                  2 (2%)
+   ex multi_turn_base_0 turn 0: missing=['{"current_working_directory": "document"}', '{"result": "\'final_report.pdf\' moved to \'temp/final_report.pdf\'"}'] | executed=['mkdir', 'mv'] | errors=1 | final="It seems that the file 'final_report.pdf' does not exist in the current directory. Please ensure that the file name is correct or create the file if necessary. "
+   ex multi_turn_base_1 turn 2: missing=['{"current_working_directory": "archive"}', '{"matching_lines": ["This is a log file. No errors found. Another line. Yet another line. Error: Something went wrong. Final line."]}'] | executed=['grep'] | errors=1 | final="The file 'log.txt' does not contain the keyword 'Error', as the file was moved to the 'archive' directory and is no longer in the current directory."
+   ex multi_turn_base_6 turn 0: missing=['{"current_working_directory": "communal"}'] | executed=['touch'] | errors=0 | final="The file 'Annual_Report_2023.docx' has been created in the current directory. Is there anything else you need help with?"
+   ex multi_turn_base_10 turn 0: missing=['{"current_working_directory": "workspace"}'] | executed=['mkdir'] | errors=0 | final="The directory 'Projects' has been successfully created in the current workspace folder."
+   ex multi_turn_base_16 turn 0: missing=['{"result": "\'research_notes.txt\' copied to \'archives/research_notes.txt\'"}', '{"current_working_directory": "archives"}'] | executed=['mv', 'cd', 'ls', 'mv', 'mv'] | errors=2 | final="The file 'research_notes.txt' has been successfully moved and renamed to '2024_research_backup.txt' in the 'archives' directory. Your backup is complete."
+   ex multi_turn_base_22 turn 0: missing=['{"current_working_directory": "workspace"}', '{"file_content": "Initial analysis content."}'] | executed=['cat'] | errors=1 | final="It seems like the file 'project_analysis.txt' doesn't exist in the current directory. Could you please check the filename and try again? If you need assistance "
+
+=== 14b A0: 114 failed of 150
+ failed tasks with ZERO wrong state-changing actions: 54 (47%)
+ first failing turn: fail_reason {'state_mismatch': 72, 'response_mismatch': 31, 'empty_turn_model_response': 11}
+                     end_reason  {'stop': 114}
+ first failing turn has missing ground-truth calls: 104/114
+   only missing required calls (omission)                   66 (58%)
+   wrong action AND missing required call                   29 (25%)
+   no call executed in turn                                 11 (10%)
+   wrong action, nothing missing                             7 (6%)
+   other (state/response mismatch w/o wrong or missing)      1 (1%)
+   ex multi_turn_base_0 turn 0: missing=['{"result": "\'final_report.pdf\' moved to \'temp/final_report.pdf\'"}'] | executed=['mkdir', 'mv', 'cd', 'mv'] | errors=1 | final="The file 'final_report.pdf' has been successfully moved to the 'temp' directory within the 'document' directory."
+   ex multi_turn_base_2 turn 0: missing=['{"current_working_directory": "documents"}'] | executed=['cd', 'touch'] | errors=1 | final="It seems there's no 'document' folder in the current directory. Could you please specify another folder or create the 'document' folder first?"
+   ex multi_turn_base_6 turn 0: missing=['{"current_working_directory": "communal"}'] | executed=['touch'] | errors=0 | final="The file 'Annual_Report_2023.docx' has been created in our communal folder. You can now start adding your notes for the day."
+   ex multi_turn_base_10 turn 0: missing=['{"current_working_directory": "workspace"}'] | executed=['mkdir'] | errors=0 | final="The 'Projects' directory has been created in the workspace folder."
+   ex multi_turn_base_18 turn 0: missing=['{"result": "\'report1.txt\' copied to \'Archived_Quarter1/report1.txt\'"}', '{"result": "\'report2.txt\' copied to \'Archived_Quarter1/report2.txt\'"}'] | executed=['mkdir', 'find', 'mkdir', 'ls', 'ls', 'cp', 'cp', 'cp'] | errors=4 | final="The files 'History101.txt' and 'History202.txt' already exist in the 'Archived_Quarter1' directory. No further action was taken to avoid overwriting existing fi"
+   ex multi_turn_base_19 turn 1: missing=['{"current_working_directory": "archives"}', '{"result": "\'test_document.txt\' moved to \'final_document.txt\'"}'] | executed=['cp', 'mv', 'cp', 'cp', 'mv', 'mv', 'ls', 'mv'] | errors=7 | final="The file 'test_document.txt' was successfully copied to the 'archives' folder. However, renaming it directly isn't working. Since renaming isn't supported, the "

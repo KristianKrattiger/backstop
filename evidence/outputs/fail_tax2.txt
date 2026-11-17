@@ -1,0 +1,22 @@
+
+=== 7b A0 checked turns 548: fail 317, pass 231 (turn pass rate 42%)
+  unresolved tool error at stop                    fires on 145 turns: failing 138 (precision 95%), covers 44% of failing turns; fires on 3% of passing turns
+  any tool error in turn                           fires on 182 turns: failing 159 (precision 87%), covers 50% of failing turns; fires on 10% of passing turns
+  last call errored                                fires on 102 turns: failing 102 (precision 100%), covers 32% of failing turns; fires on 0% of passing turns
+  final reply hedges/asks/reports a problem        fires on 148 turns: failing 132 (precision 89%), covers 42% of failing turns; fires on 7% of passing turns
+  no call executed                                 fires on  13 turns: failing  13 (precision 100%), covers 4% of failing turns; fires on 0% of passing turns
+  unresolved error OR hedging reply OR no call     fires on 200 turns: failing 179 (precision 90%), covers 56% of failing turns; fires on 9% of passing turns
+  silent failures (no tool error, confident reply, >=1 call): 118 (37% of failing turns)
+  task pass by involved class: GorillaFileSystem 7/40, TravelAPI 8/40, TradingBot 16/37, VehicleControlAPI 2/33, MessageAPI 5/32, TicketAPI 7/27, TwitterAPI 1/21, MathAPI 8/21
+  first failing turn index: {0: 71, 1: 23, 2: 16, 3: 5, 4: 1, 5: 1}
+
+=== 14b A0 checked turns 548: fail 308, pass 240 (turn pass rate 44%)
+  unresolved tool error at stop                    fires on 116 turns: failing 110 (precision 95%), covers 36% of failing turns; fires on 2% of passing turns
+  any tool error in turn                           fires on 169 turns: failing 144 (precision 85%), covers 47% of failing turns; fires on 10% of passing turns
+  last call errored                                fires on  86 turns: failing  85 (precision 99%), covers 28% of failing turns; fires on 0% of passing turns
+  final reply hedges/asks/reports a problem        fires on 149 turns: failing 125 (precision 84%), covers 41% of failing turns; fires on 10% of passing turns
+  no call executed                                 fires on  42 turns: failing  42 (precision 100%), covers 14% of failing turns; fires on 0% of passing turns
+  unresolved error OR hedging reply OR no call     fires on 205 turns: failing 176 (precision 86%), covers 57% of failing turns; fires on 12% of passing turns
+  silent failures (no tool error, confident reply, >=1 call): 102 (33% of failing turns)
+  task pass by involved class: GorillaFileSystem 8/40, TravelAPI 11/40, TradingBot 13/37, VehicleControlAPI 4/33, MessageAPI 7/32, TicketAPI 7/27, TwitterAPI 1/21, MathAPI 6/21
+  first failing turn index: {0: 65, 1: 27, 2: 13, 3: 4, 4: 5}

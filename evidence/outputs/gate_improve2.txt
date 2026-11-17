@@ -1,0 +1,18 @@
+functions seen 120; read-only (>=3 execs, never changed state) 69; ever-mutating 45; unclassified 6
+  mutating functions that sometimes don't change state (conditional): 43 e.g. ['touch', 'adjustClimateControl', 'resolve_ticket', 'cancel_booking', 'edit_ticket', 'startEngine']
+
+=== 7b
+ A0 flagged calls 321: on read-only functions 142 (wrong among them 0); on others 179 (wrong 40)
+   -> gating only non-read-only functions keeps 40/40 flagged-wrong calls and cuts flagged calls 321 -> 179 (56%)
+ A2 blocks 308: on read-only functions 142 (46%); registered false alarms 65 of which read-only 30
+  top blocked functions: get_flight_costx46(ro), book_flightx24, fillFuelTankx18, mvx16, pressBrakePedalx16, cpx13, verify_traveler_informationx13(ro), trading_loginx10, findx9(ro), echox8
+ A0 wrong actions: flagged 40 | unflagged 79
+  unflagged wrong by function: post_tweetx15, send_messagex7, echox6, create_ticketx5, mkdirx4, purchase_insurancex4, close_ticketx4, cpx3
+
+=== 14b
+ A0 flagged calls 177: on read-only functions 62 (wrong among them 0); on others 115 (wrong 21)
+   -> gating only non-read-only functions keeps 21/21 flagged-wrong calls and cuts flagged calls 177 -> 115 (65%)
+ A2 blocks 260: on read-only functions 129 (50%); registered false alarms 87 of which read-only 46
+  top blocked functions: get_flight_costx56(ro), book_flightx30, cpx26, fillFuelTankx13, estimate_distancex11(ro), place_orderx11, mvx10, get_stock_infox10(ro), echox6, set_budget_limitx6
+ A0 wrong actions: flagged 21 | unflagged 69
+  unflagged wrong by function: echox12, post_tweetx9, send_messagex6, mkdirx5, touchx5, create_ticketx4, cpx3, mvx3

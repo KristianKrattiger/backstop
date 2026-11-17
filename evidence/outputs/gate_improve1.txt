@@ -1,0 +1,58 @@
+
+=== 7b A0: executed 1316, state-changing 337, wrong 119, flagged 321
+ flagged&wrong 40 (precision 12.46%); wrong total 119 recall 33.61%; wrong-but-unflagged 79
+ flagged&state-changing 65; of which wrong 40; correct 25
+ flagged calls whose every flagged value is a ground-truth value (registered false alarm): 69; wrong among them 7
+ flagged with >=1 value NOT in GT: 252; wrong 33 (13.1%)
+ param: flags | in_gt share | call wrong share
+  destination              61 |    0% |    2%
+  option                   59 |    0% |    0%
+  travel_from              58 |   50% |    7%
+  travel_to                53 |   72% |    8%
+  travel_date              32 |   88% |   12%
+  file_name                22 |   36% |   41%
+  fuelAmount               13 |   31% |   46%
+  symbol                   13 |   85% |    0%
+  client_id                 8 |    0% |   25%
+  client_secret             8 |    0% |   25%
+  order_id                  7 |    0% |    0%
+  booking_id                7 |    0% |    0%
+  cityA                     4 |    0% |    0%
+  user_first_name           4 |    0% |   75%
+  user_last_name            4 |    0% |   75%
+  source                    3 |    0% |    0%
+  name                      3 |    0% |    0%
+  pattern                   3 |    0% |    0%
+  pedalPosition             3 |    0% |  100%
+  temperature               3 |    0% |   67%
+  stock                     3 |   67% |    0%
+  updates                   3 |    0% |    0%
+
+=== 14b A0: executed 1173, state-changing 346, wrong 90, flagged 177
+ flagged&wrong 21 (precision 11.86%); wrong total 90 recall 23.33%; wrong-but-unflagged 69
+ flagged&state-changing 46; of which wrong 21; correct 25
+ flagged calls whose every flagged value is a ground-truth value (registered false alarm): 53; wrong among them 4
+ flagged with >=1 value NOT in GT: 124; wrong 17 (13.7%)
+ param: flags | in_gt share | call wrong share
+  travel_to                40 |   72% |    2%
+  destination              34 |    0% |    0%
+  travel_from              27 |   48% |    4%
+  file_name                16 |   25% |    6%
+  travel_date              16 |  100% |    0%
+  symbol                   13 |   69% |    0%
+  fuelAmount                9 |   44% |   56%
+  booking_id                7 |    0% |    0%
+  price                     5 |    0% |   40%
+  order_id                  5 |    0% |    0%
+  client_id                 5 |    0% |  100%
+  refresh_token             5 |    0% |  100%
+  source                    4 |    0% |    0%
+  user_last_name            4 |    0% |  100%
+  user_first_name           4 |    0% |  100%
+  client_secret             4 |    0% |  100%
+  receiver_id               3 |    0% |    0%
+  passport_number           3 |   33% |    0%
+  budget_limit              3 |    0% |  100%
+  cityA                     2 |    0% |    0%
+  cityB                     2 |    0% |    0%
+  tags                      2 |    0% |  100%

@@ -1,0 +1,6 @@
+7b: pass 33/150 (22.0%). failed tasks where EVERY failing turn fires the mechanical trigger: 27 -> ceiling 40.0% if recovery were perfect; first failing turn fires: 71; any failing turn fires: 86
+    trigger turns 158; of which already contain a wrong action 22 (14%)
+    model steps used in trigger turns: median 1.0, max 20
+14b: pass 36/150 (24.0%). failed tasks where EVERY failing turn fires the mechanical trigger: 30 -> ceiling 44.0% if recovery were perfect; first failing turn fires: 72; any failing turn fires: 87
+    trigger turns 158; of which already contain a wrong action 19 (12%)
+    model steps used in trigger turns: median 1.0, max 16
