@@ -67,6 +67,10 @@ def test_out_path_and_registered_queue():
     assert rq.TOTAL == 450
 
 
+def test_runner_gets_no_console_window_on_windows():
+    assert rq.CHILD_FLAGS == (0x08000000 if os.name == "nt" else 0)   # CREATE_NO_WINDOW
+
+
 def test_ends_clean(tmp_path):
     p = tmp_path / "f.jsonl"
     assert rq.ends_clean(str(p))

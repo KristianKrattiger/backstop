@@ -27,6 +27,9 @@ QUEUE = [(m, a) for m in MODELS for a in ARMS]
 TOTAL = 450  # PREREG section 2: 150 base + 150 + 150 per model x arm
 POLL = 0.25
 OLLAMA = "http://localhost:11434"
+# The detached supervisor has no console, so a console child would get its own visible window; closing that window
+# kills the runner with 0xC000013A (happened once, 2026-11-17 12:51). CREATE_NO_WINDOW gives it a hidden console.
+CHILD_FLAGS = 0x08000000 if os.name == "nt" else 0
 
 
 def out_path(model, arm, runs=RUNS):
@@ -162,7 +165,8 @@ class Supervisor:
 
     def run_once(self, model, arm, out):
         with open(self.log, "a", encoding="utf-8") as lf:
-            proc = subprocess.Popen(self.cmd_for(model, arm, out), stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT)
+            proc = subprocess.Popen(self.cmd_for(model, arm, out), stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT,
+                                    stdin=subprocess.DEVNULL, creationflags=CHILD_FLAGS)
         self.status(state="running", model=model, arm=arm, child_pid=proc.pid, done=count(out), total=self.total)
         seen_at = None  # record count when a boundary pause was first seen
         while proc.poll() is None:
@@ -186,7 +190,8 @@ class Supervisor:
                 seen_at = None  # pause cancelled before a boundary
             time.sleep(self.poll)
         if proc.returncode != 0:
-            self.status(state="failed", child_pid=None, error=f"run.py exit {proc.returncode}")
+            self.status(state="failed", child_pid=None,
+                        error=f"run.py exit {proc.returncode} (0x{proc.returncode & 0xFFFFFFFF:08X})")
             return "failed"
         return "finished"
 
