@@ -1,5 +1,6 @@
 import json, math, os, re, subprocess, sys
 
+import numpy as np
 import pytest
 from scipy.stats import binomtest
 
@@ -104,6 +105,54 @@ def test_recovery_no_triggered_turns_gives_nan_and_p_one():
 def test_recovery_is_reproducible():
     a, z = {"m": trig_recs(6, 4, "N2")}, {"m": trig_recs(4, 6, "N0")}
     assert recovery_test(a, z, ["m"]) == recovery_test(a, z, ["m"])
+
+
+def _counts(flags):
+    """(tasks, 2) array of (triggered, passing) for tasks with one triggered turn each"""
+    return np.array([(1, int(f)) for f in flags], float).reshape(-1, 2)
+
+
+def _boot_p(arm_fams, n0_fams, shared=False):
+    """reference bootstrap: tasks resampled within each family; per arm independently unless `shared`"""
+    rng = np.random.default_rng(analyze.SEED)
+
+    def draws(fams):
+        return [rng.integers(0, len(a), (BOOT, len(a))) for a in fams]
+
+    ia = draws(arm_fams)
+    iz = ia if shared else draws(n0_fams)
+    tot = lambda fams, idx: sum(a[i].sum(axis=1) for a, i in zip(fams, idx))
+    ta, tz = tot(arm_fams, ia), tot(n0_fams, iz)
+    diff = ta[:, 1] / ta[:, 0] - tz[:, 1] / tz[:, 0]
+    return (np.count_nonzero(~(diff > 0)) + 1) / (BOOT + 1)
+
+
+def _fam_recs(flags, arm, prefix):
+    return {f"{prefix}{i}": rec(f"{prefix}{i}", arm=arm, turns=[turn(trig=True, passed=f)]) for i, f in enumerate(flags)}
+
+
+def test_recovery_bootstrap_is_stratified_by_family():
+    # family m1: 4 tasks, family m2: 16 tasks, with very different recovery rates
+    a1, z1 = [True] * 4, [True, True, True, False]
+    a2, z2 = [True] * 4 + [False] * 12, [True] * 3 + [False] * 13
+    _, _, p = recovery_test({"m1": _fam_recs(a1, "N2", "a"), "m2": _fam_recs(a2, "N2", "b")},
+                            {"m1": _fam_recs(z1, "N0", "a"), "m2": _fam_recs(z2, "N0", "b")}, ["m1", "m2"])
+    stratified = _boot_p([_counts(a1), _counts(a2)], [_counts(z1), _counts(z2)])
+    pooled = _boot_p([_counts(a1 + a2)], [_counts(z1 + z2)])   # family sizes free to vary
+    assert p == pytest.approx(stratified)
+    assert abs(stratified - pooled) > 0.005
+
+
+def test_recovery_bootstrap_resamples_each_arm_independently():
+    # same 10 task ids in both arms; N2 passes tasks 0-5, N0 tasks 0-4. One shared index set would make the
+    # difference >= 0 in every draw and > 0 whenever task 5 is drawn (p about 0.9 ** 10)
+    a, z = [i < 6 for i in range(10)], [i < 5 for i in range(10)]
+    _, _, p = recovery_test({"m": _fam_recs(a, "N2", "t")}, {"m": _fam_recs(z, "N0", "t")}, ["m"])
+    indep = _boot_p([_counts(a)], [_counts(z)])
+    shared = _boot_p([_counts(a)], [_counts(z)], shared=True)
+    assert p == pytest.approx(indep)
+    assert shared == pytest.approx(0.9 ** 10, abs=0.02)
+    assert indep - shared > 0.05
 
 
 def test_trigger_turns_clean_history_vs_all():
