@@ -167,7 +167,8 @@ class Supervisor:
         with open(self.log, "a", encoding="utf-8") as lf:
             proc = subprocess.Popen(self.cmd_for(model, arm, out), stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT,
                                     stdin=subprocess.DEVNULL, creationflags=CHILD_FLAGS)
-        self.status(state="running", model=model, arm=arm, child_pid=proc.pid, done=count(out), total=self.total)
+        self.status(state="running", model=model, arm=arm, child_pid=proc.pid, done=count(out), total=self.total,
+                    error=None)
         seen_at = None  # record count when a boundary pause was first seen
         while proc.poll() is None:
             mode = self.flag_mode()
@@ -247,7 +248,7 @@ def cmd_status(args):
         out = out_path(st["model"], st["arm"])
         print(f"run: {st['model']} {st['arm']}  {count(out)}/{TOTAL}")
     print("queue: " + "  ".join(f"{m} {a} {count(out_path(m, a))}" for m, a in QUEUE))
-    if st.get("error"):
+    if st.get("error") and st.get("state") == "failed":  # a stale error from before a relaunch is not shown
         print(f"error: {st['error']}")
 
 
