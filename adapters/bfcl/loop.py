@@ -47,9 +47,9 @@ def _views(calls):
     return [CallView(c["name"], c["executed"], c["is_error"], c["text"]) for c in calls]
 
 
-def _mechanism(passed, post, refused_name):
+def _mechanism(checked, passed, post, refused_name):
     """Why a refused turn ended as it did; `post` = executed call records after the first refusal."""
-    if passed:
+    if checked and passed:  # an unchecked turn (empty ground truth) passes by convention, not by recovering
         return "recovered"
     if any(c["wrong"] for c in post):
         return "different_wrong_action"
@@ -141,7 +141,7 @@ def run_task(task, arm, model, seed, chat=ollama_chat):
                       "trigger_at_first_stop": stops[0]["trigger"] if stops else None,
                       "stop_correct": ti in stop_turns,
                       "refused_then_changed": any(c["changed"] for c in post),
-                      "mechanism": None if first_refusal is None else _mechanism(passed, post, refused_name)})
+                      "mechanism": None if first_refusal is None else _mechanism(checked, passed, post, refused_name)})
     return {"id": task["id"], "set": task.get("set"), "arm": arm, "model": model, "seed": seed,
             "task_pass": all(t["pass"] for t in turns),
             "first_fail_turn": next((t["turn"] for t in turns if not t["pass"]), None),

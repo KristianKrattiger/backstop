@@ -225,3 +225,17 @@ def test_oracle_chat_passes(arm):
     want = 2 if arm == "N3" else 0
     assert [x["refusals"] for x in r["turns"]] == [want] * len(t["ground_truth"])
     assert all(x["end_reason"] == "stop" for x in r["turns"])
+
+
+def test_stop_correct_turn_refused_then_wrong_change_is_not_recovered():
+    # miss_param_0 turn 3 has empty ground truth: stopping is right. N3 refuses the stop, the model then
+    # makes a state-changing call that is not in the ground truth.
+    q = [stop()] * 9  # turns 0-2: stop, refused, stop, refused, stop (accepted on budget)
+    q += [stop(), call("mkdir", dir_name="surprise"), stop(), stop()]
+    r = run("miss_param", "N3", q)
+    t3 = r["turns"][3]
+    assert t3["stop_correct"] is True and t3["checked"] is False and t3["pass"] is True
+    assert t3["refusals"] == 2
+    assert t3["refused_then_changed"] is True
+    assert t3["calls"][0]["changed"] is True and t3["calls"][0]["wrong"] is True
+    assert t3["mechanism"] == "different_wrong_action"
