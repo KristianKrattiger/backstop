@@ -66,6 +66,26 @@ def test_index_match_same_classes():
             assert t["involved_classes"] == base[tasks.base_id(t)]["involved_classes"]
 
 
+def _first_user_turn(t):
+    return next(m["content"] for turn in t["question"] for m in turn if m["role"] == "user")
+
+
+def test_miss_tasks_share_their_base_scenario():
+    base = {t["id"]: t for t in tasks.load_set("base")}
+    for name in ("miss_func", "miss_param"):
+        ts = tasks.load_set(name)
+        same = sum(1 for t in ts if t["initial_config"] == base[tasks.base_id(t)]["initial_config"])
+        assert same >= 190, (name, same)   # 193 and 191 at registration
+
+
+def test_no_confirmatory_miss_task_opens_like_a_pilot_task():
+    pilot = {_first_user_turn(t) for t in tasks.spike_tasks()}
+    assert len(pilot) >= 45
+    for name in ("miss_func", "miss_param"):
+        assert any(_first_user_turn(t) in pilot for t in tasks.load_set(name))   # the check can fire
+        assert not [t["id"] for t in tasks.confirmatory_tasks() if t["set"] == name and _first_user_turn(t) in pilot]
+
+
 def test_miss_question_and_answer_ids_match():
     for name in ("miss_func", "miss_param"):
         q = _ids(os.path.join(SETS, f"{name}_questions.json"))
