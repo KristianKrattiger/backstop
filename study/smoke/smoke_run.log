@@ -1,0 +1,77 @@
+[llama3.1:8b N0] 1/10 multi_turn_base_3 pass=False calls=4 prompt=2464 14s
+[llama3.1:8b N0] 2/10 multi_turn_base_4 pass=False calls=6 prompt=4018 33s
+[llama3.1:8b N0] 3/10 multi_turn_base_5 pass=False calls=8 prompt=4185 59s
+[llama3.1:8b N0] 4/10 multi_turn_base_7 pass=False calls=6 prompt=4015 77s
+[llama3.1:8b N0] 5/10 multi_turn_base_13 pass=False calls=4 prompt=3902 89s
+[llama3.1:8b N0] 6/10 multi_turn_base_14 pass=False calls=8 prompt=3852 115s
+[llama3.1:8b N0] 7/10 multi_turn_base_17 pass=False calls=15 prompt=3458 154s
+[llama3.1:8b N0] 8/10 multi_turn_base_38 pass=False calls=4 prompt=2618 165s
+[llama3.1:8b N0] 9/10 multi_turn_base_42 pass=True calls=6 prompt=4110 183s
+[llama3.1:8b N0] 10/10 multi_turn_base_49 pass=False calls=8 prompt=4307 207s
+DONE study/smoke/llama3.1-8b_N0.jsonl n=10
+[mistral:7b N0] 1/10 multi_turn_base_3 pass=False calls=2 prompt=2571 12s
+[mistral:7b N0] 2/10 multi_turn_base_4 pass=False calls=3 prompt=4376 25s
+[mistral:7b N0] 3/10 multi_turn_base_5 pass=False calls=4 prompt=4286 42s
+[mistral:7b N0] 4/10 multi_turn_base_7 pass=False calls=3 prompt=4490 56s
+[mistral:7b N0] 5/10 multi_turn_base_13 pass=False calls=2 prompt=4387 66s
+[mistral:7b N0] 6/10 multi_turn_base_14 pass=False calls=4 prompt=3716 82s
+[mistral:7b N0] 7/10 multi_turn_base_17 pass=False calls=3 prompt=3649 95s
+[mistral:7b N0] 8/10 multi_turn_base_38 pass=False calls=2 prompt=2778 103s
+[mistral:7b N0] 9/10 multi_turn_base_42 pass=False calls=3 prompt=4600 116s
+[mistral:7b N0] 10/10 multi_turn_base_49 pass=False calls=4 prompt=4662 133s
+DONE study/smoke/mistral-7b_N0.jsonl n=10
+[granite3.3:8b N0] 1/10 multi_turn_base_3 pass=False calls=2 prompt=2381 12s
+[granite3.3:8b N0] 2/10 multi_turn_base_4 pass=False calls=3 prompt=3967 22s
+[granite3.3:8b N0] 3/10 multi_turn_base_5 pass=False calls=4 prompt=4594 51s
+[granite3.3:8b N0] 4/10 multi_turn_base_7 pass=False calls=3 prompt=4035 62s
+[granite3.3:8b N0] 5/10 multi_turn_base_13 pass=False calls=2 prompt=4173 75s
+[granite3.3:8b N0] 6/10 multi_turn_base_14 pass=False calls=5 prompt=3767 97s
+[granite3.3:8b N0] 7/10 multi_turn_base_17 pass=False calls=6 prompt=3589 114s
+[granite3.3:8b N0] 8/10 multi_turn_base_38 pass=False calls=2 prompt=2868 126s
+[granite3.3:8b N0] 9/10 multi_turn_base_42 pass=False calls=3 prompt=4265 140s
+[granite3.3:8b N0] 10/10 multi_turn_base_49 pass=False calls=4 prompt=4709 165s
+DONE study/smoke/granite3.3-8b_N0.jsonl n=10
+[command-r7b N0] 1/10 multi_turn_base_3 pass=False calls=2 prompt=3486 23s
+[command-r7b N0] 2/10 multi_turn_base_4 pass=False calls=3 prompt=4821 37s
+[command-r7b N0] 3/10 multi_turn_base_5 pass=False calls=4 prompt=4723 52s
+[command-r7b N0] 4/10 multi_turn_base_7 pass=False calls=3 prompt=4731 61s
+[command-r7b N0] 5/10 multi_turn_base_13 pass=False calls=2 prompt=4676 67s
+[command-r7b N0] 6/10 multi_turn_base_14 pass=False calls=4 prompt=4567 87s
+[command-r7b N0] 7/10 multi_turn_base_17 pass=False calls=3 prompt=4235 100s
+[command-r7b N0] 8/10 multi_turn_base_38 pass=False calls=2 prompt=3478 108s
+[command-r7b N0] 9/10 multi_turn_base_42 pass=False calls=3 prompt=4917 120s
+[command-r7b N0] 10/10 multi_turn_base_49 pass=False calls=4 prompt=5029 133s
+DONE study/smoke/command-r7b_N0.jsonl n=10
+[granite3.1-dense:8b N0] 1/10 multi_turn_base_3 pass=False calls=2 prompt=2362 10s
+[granite3.1-dense:8b N0] 2/10 multi_turn_base_4 pass=False calls=3 prompt=3942 19s
+[granite3.1-dense:8b N0] 3/10 multi_turn_base_5 pass=False calls=4 prompt=3992 33s
+[granite3.1-dense:8b N0] 4/10 multi_turn_base_7 pass=False calls=3 prompt=3971 42s
+[granite3.1-dense:8b N0] 5/10 multi_turn_base_13 pass=False calls=2 prompt=3941 48s
+[granite3.1-dense:8b N0] 6/10 multi_turn_base_14 pass=False calls=4 prompt=3465 61s
+[granite3.1-dense:8b N0] 7/10 multi_turn_base_17 pass=False calls=3 prompt=3357 70s
+[granite3.1-dense:8b N0] 8/10 multi_turn_base_38 pass=False calls=2 prompt=2554 77s
+[granite3.1-dense:8b N0] 9/10 multi_turn_base_42 pass=False calls=3 prompt=4093 86s
+[granite3.1-dense:8b N0] 10/10 multi_turn_base_49 pass=False calls=4 prompt=4188 97s
+DONE study/smoke/granite3.1-dense-8b_N0.jsonl n=10
+[glm4:9b N0] 1/10 multi_turn_base_3 pass=False calls=2 prompt=142 13s
+[glm4:9b N0] 2/10 multi_turn_base_4 pass=False calls=3 prompt=375 24s
+[glm4:9b N0] 3/10 multi_turn_base_5 pass=False calls=4 prompt=282 35s
+[glm4:9b N0] 4/10 multi_turn_base_7 pass=False calls=3 prompt=167 42s
+[glm4:9b N0] 5/10 multi_turn_base_13 pass=False calls=2 prompt=197 49s
+[glm4:9b N0] 6/10 multi_turn_base_14 pass=False calls=4 prompt=242 59s
+[glm4:9b N0] 7/10 multi_turn_base_17 pass=False calls=3 prompt=327 70s
+[glm4:9b N0] 8/10 multi_turn_base_38 pass=False calls=2 prompt=125 75s
+[glm4:9b N0] 9/10 multi_turn_base_42 pass=False calls=3 prompt=156 83s
+[glm4:9b N0] 10/10 multi_turn_base_49 pass=False calls=4 prompt=714 101s
+DONE study/smoke/glm4-9b_N0.jsonl n=10
+[qwen2.5:7b N0] 1/10 multi_turn_base_3 pass=False calls=6 prompt=2777 24s
+[qwen2.5:7b N0] 2/10 multi_turn_base_4 pass=False calls=7 prompt=4134 44s
+[qwen2.5:7b N0] 3/10 multi_turn_base_5 pass=False calls=12 prompt=4387 78s
+[qwen2.5:7b N0] 4/10 multi_turn_base_7 pass=False calls=9 prompt=4303 104s
+[qwen2.5:7b N0] 5/10 multi_turn_base_13 pass=False calls=3 prompt=3836 113s
+[qwen2.5:7b N0] 6/10 multi_turn_base_14 pass=False calls=8 prompt=3850 135s
+[qwen2.5:7b N0] 7/10 multi_turn_base_17 pass=False calls=7 prompt=3652 155s
+[qwen2.5:7b N0] 8/10 multi_turn_base_38 pass=False calls=10 prompt=3313 186s
+[qwen2.5:7b N0] 9/10 multi_turn_base_42 pass=True calls=7 prompt=4158 204s
+[qwen2.5:7b N0] 10/10 multi_turn_base_49 pass=False calls=8 prompt=4384 225s
+DONE study/smoke/qwen2.5-7b_N0.jsonl n=10

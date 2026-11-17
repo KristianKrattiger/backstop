@@ -1,0 +1,19 @@
+FAIL command-r7b: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 0/30 stops (share 0.000, max 0.10)
+FAIL glm4:9b: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 0/30 stops (share 0.000, max 0.10)
+FAIL granite3.1-dense:8b: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 30/30 stops (share 1.000, max 0.10)
+FAIL granite3.3:8b: turn-0 executed call in 2/10 tasks (need >= 8), lookalikes 11/30 stops (share 0.367, max 0.10)
+PASS llama3.1:8b: turn-0 executed call in 10/10 tasks (need >= 8), lookalikes 3/30 stops (share 0.100, max 0.10)
+FAIL mistral:7b: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 0/30 stops (share 0.000, max 0.10)
+PASS qwen2.5:7b: turn-0 executed call in 10/10 tasks (need >= 8), lookalikes 0/30 stops (share 0.000, max 0.10)
+
+SELECTION (2026-11-17)
+Rule (spec 5.3, plan T7.6): N0 on the first 10 spike tasks; pass = executed call in turn 0 in >= 8/10 tasks and
+text tool-call lookalikes <= 10% of stops. Candidates in order: llama3.1:8b, mistral:7b, granite3.3:8b; the list
+was extended (designer, then owner) with command-r7b, granite3.1-dense:8b, glm4:9b. Only llama3.1:8b passed.
+Owner's decision: with no second 7-9B family passing, qwen2.5:7b is promoted to confirmatory (disclosed in PREREG).
+Failure notes: mistral:7b, command-r7b answered in prose (mistral does emit tool_calls on a single trivial tool);
+granite3.3:8b and granite3.1-dense:8b wrote calls as JSON text; glm4:9b prompts were ~125 tokens (its Ollama
+template does not render the tool list). llama3.1:8b passed at the lookalike boundary (3/30 = 0.100).
+Confirmatory models (Ollama 0.40.16, Q4_K_M):
+  llama3.1:8b  46e0c10c039e019119339687c3c1757cc81b9da49709a3b3924863ba87ca666e
+  qwen2.5:7b   845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e
