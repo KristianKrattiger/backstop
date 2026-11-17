@@ -46,6 +46,22 @@ def test_frozen_list_names_every_registered_code_file():
         assert os.path.exists(os.path.join(hashes.ROOT, rel))
 
 
+def test_frozen_list_names_provenance_and_test_config():
+    got = hashes.files()
+    for rel in ("adapters/bfcl/SOURCES.md", "conftest.py", "pytest.ini", "requirements.txt"):
+        assert rel in got
+        assert os.path.exists(os.path.join(hashes.ROOT, rel))
+
+
+def test_real_tree_glob_groups_are_non_empty():
+    got = hashes.files()
+    data = [f for f in got if f.startswith(hashes.DATA_DIR + "/")]
+    sim = [f for f in got if f.startswith("adapters/bfcl/vendor/bfcl/sim/")]
+    tests = [f for f in got if f.startswith("tests/test_")]
+    assert len(data) >= 18 and len(sim) >= 10 and tests
+    assert "tests/test_hashes.py" in tests
+
+
 def test_check_true_on_matching_table(tmp_path, capsys):
     _tree(tmp_path)
     assert hashes.check(prereg=_register(tmp_path), root=str(tmp_path)) is True

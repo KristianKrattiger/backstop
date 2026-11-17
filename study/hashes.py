@@ -7,7 +7,8 @@ import glob, hashlib, os, re, sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREREG = os.path.join(ROOT, "study", "PREREG.md")
 CODE = ["backstop/core.py"] + [f"adapters/bfcl/{n}.py" for n in ("bfcl_env", "canonical", "provenance", "tasks", "loop")] \
-    + [f"study/{n}.py" for n in ("run", "analyze", "power", "hashes", "smoke", "spike_report")]
+    + [f"study/{n}.py" for n in ("run", "analyze", "power", "hashes", "smoke", "spike_report")] \
+    + ["adapters/bfcl/SOURCES.md", "conftest.py", "pytest.ini", "requirements.txt"]  # provenance, test and env config
 DATA_DIR = "adapters/bfcl/vendor/bfcl/data"
 SIM_GLOB = "adapters/bfcl/vendor/bfcl/sim/*.py"
 TESTS_GLOB = "tests/test_*.py"
