@@ -13,7 +13,7 @@ import bfcl_env
 SETS_DIR = os.path.join(bfcl_env.DATA, "sets")
 MISS_SETS = ("miss_func", "miss_param")
 SET_NAMES = ("base",) + MISS_SETS
-MISS_SAMPLE = 100  # tasks kept per miss set; the owner set it at the spike checkpoint (2026-11-17). None: full miss sets (150 each)
+MISS_SAMPLE = None  # None: full miss sets (150 each), the owner's registered choice (2026-11-17, two models); an int: tasks kept per miss set
 MISS_SAMPLE_SEED = 20262
 
 

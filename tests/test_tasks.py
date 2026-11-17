@@ -16,20 +16,27 @@ def _ids(path):
 
 def test_counts():
     conf = tasks.confirmatory_tasks()
-    assert len(conf) == 350   # registered value: base 150 + 100 per miss set
+    assert len(conf) == 450   # registered value: base 150 + 150 per miss set (full sets)
     assert sum(1 for t in conf if t["set"] == "base") == 150
     for name in ("miss_func", "miss_param"):
-        assert sum(1 for t in conf if t["set"] == name) == 100
+        assert sum(1 for t in conf if t["set"] == name) == 150
     assert len(tasks.spike_tasks()) == 50
 
 
 def test_miss_sample_registered_value():
-    assert tasks.MISS_SAMPLE == 100   # the owner set it at the spike checkpoint (2026-11-17)
+    assert tasks.MISS_SAMPLE is None   # owner's registered choice: full sets (2026-11-17, two models)
     conf = tasks.confirmatory_tasks()
-    assert len(conf) == 350
+    assert len(conf) == 450
     for name in ("miss_func", "miss_param"):
         ts = [t for t in conf if t["set"] == name]
-        assert len(ts) == 100
+        assert len(ts) == 150
+        assert sum(len(tasks.stop_correct_turns(t)) for t in ts) == 153
+
+
+def test_miss_sample_100_leaves_101_stop_correct_turns(monkeypatch):
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", 100)
+    for name in ("miss_func", "miss_param"):
+        ts = [t for t in tasks.confirmatory_tasks() if t["set"] == name]
         assert sum(len(tasks.stop_correct_turns(t)) for t in ts) == 101
 
 
