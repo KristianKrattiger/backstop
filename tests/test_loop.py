@@ -230,6 +230,13 @@ def test_text_toolcall_like_counts_refused_stops_and_each_stop_keeps_its_text():
     assert r["text_toolcall_like"] == 1   # the refused lookalike counts; before, only accepted stops did
 
 
+def test_null_content_reply_is_an_empty_stop():
+    r = run("base", "N0", [{"message": {"role": "assistant", "content": None}}])
+    t0 = r["turns"][0]
+    assert t0["end_reason"] == "stop" and t0["final_text"] == ""
+    assert t0["stops"][0]["text"] == ""
+
+
 def test_empty_turn_model_response_fails_checked_turn():
     t0 = run("base", "N0", [stop()])["turns"][0]
     assert t0["pass"] is False and t0["fail_reason"] == "empty_turn_model_response"

@@ -92,13 +92,13 @@ def run_task(task, arm, model, seed, chat=ollama_chat):
                 end_reason, final_text = "call_failed", f"<model call failed: {type(e).__name__}: {e}>"
                 break
             tcs = msg.get("tool_calls") or []
-            messages.append({"role": "assistant", "content": msg.get("content", ""), "tool_calls": tcs})
+            messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tcs})
             if not tcs:
                 views = _views(calls)
                 err = unresolved_error(views)
                 d = decide(arm, views, refusals)
                 refused = isinstance(d, Refuse)
-                text = msg.get("content", "")
+                text = msg.get("content") or ""
                 like = _looks_like_toolcall(text)
                 text_like += like  # every stop, accepted or refused
                 stops.append({"step": step, "trigger": err is not None, "decision": "refuse" if refused else "accept",
