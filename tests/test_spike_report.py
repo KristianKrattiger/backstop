@@ -15,25 +15,49 @@ def rec(turns, arm="N2", task_pass=True, id="t"):
 
 
 def n2_records(recovered, triggered):
-    """one record whose turns are `triggered` triggered turns, `recovered` of them checked and passing"""
-    turns = [turn(trig=True, checked=True, passed=i < recovered) for i in range(triggered)]
-    return [rec(turns)]
+    """`triggered` records with one triggered turn each, `recovered` of them checked and passing"""
+    return [rec([turn(trig=True, checked=True, passed=i < recovered)], id=f"t{i}") for i in range(triggered)]
+
+
+def write(path, records):
+    path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    return str(path)
+
+
+def report_for(tmp_path, records, name="n2"):
+    out = tmp_path / f"out_{name}.txt"
+    main([write(tmp_path / f"{name}.jsonl", records), "--out", str(out)])
+    return out.read_text(encoding="utf-8")
 
 
 def test_recovery_counts_each_triggered_turn_once():
-    recs = [rec([turn(trig=True, passed=True), turn(trig=True, passed=False),
+    recs = [rec([turn(trig=True, passed=True), turn(trig=True, passed=True),
                  turn(trig=False, passed=True), turn(trig=None, passed=True)]),
             rec([turn(trig=True, passed=True), turn(trig=True, checked=False, passed=True)])]
     s = summarize(recs)
-    assert s["triggered_turns"] == 4          # the unchecked triggered turn counts as triggered but not recovered
-    assert s["recovered"] == 2
-    assert s["recovery_rate"] == 0.5
+    for d in ("clean", "all"):   # no earlier failed turn anywhere: the two definitions agree
+        assert s[f"triggered_{d}"] == 4      # the unchecked triggered turn counts as triggered but not recovered
+        assert s[f"recovered_{d}"] == 3
+        assert s[f"recovery_rate_{d}"] == 0.75
 
 
-def test_no_triggered_turns_gives_zero_rate_without_dividing():
+def test_clean_history_drops_triggered_turns_after_a_failed_turn():
+    recs = [rec([turn(trig=True, passed=False), turn(trig=True, passed=True), turn(trig=True, passed=True)]),
+            rec([turn(trig=False, passed=False), turn(trig=True, passed=True)]),
+            rec([turn(trig=None, passed=True), turn(trig=True, passed=True)])]
+    s = summarize(recs)
+    assert (s["triggered_clean"], s["recovered_clean"], s["recovery_rate_clean"]) == (2, 1, 0.5)
+    assert (s["triggered_all"], s["recovered_all"], s["recovery_rate_all"]) == (5, 4, 0.8)
+    text = format_report("f", s)
+    assert "recovery_rate (clean history, primary): 0.500" in text
+    assert "recovery_rate (all trigger turns, secondary): 0.800" in text
+
+
+def test_no_triggered_turns_gives_no_rate_without_dividing():
     s = summarize([rec([turn(trig=False), turn(trig=None)])])
-    assert (s["triggered_turns"], s["recovered"], s["recovery_rate"]) == (0, 0, 0.0)
-    assert "no triggered turns" in format_report("f", s)
+    assert (s["triggered_clean"], s["recovered_clean"], s["recovery_rate_clean"]) == (0, 0, None)
+    assert s["recovery_rate_all"] is None
+    assert "n/a (no triggered turns)" in format_report("f", s)
 
 
 def test_mechanism_counts_only_refused_turns():
@@ -51,16 +75,29 @@ def test_refusals_per_turn_and_task_success():
 
 
 def test_stop_rule_fires_at_009_not_at_010(tmp_path):
-    def run(recovered, triggered):
-        p = tmp_path / f"n2_{recovered}.jsonl"
-        p.write_text("\n".join(json.dumps(r) for r in n2_records(recovered, triggered)), encoding="utf-8")
-        out = tmp_path / f"out_{recovered}.txt"
-        main([str(p), "--out", str(out)])
-        return out.read_text(encoding="utf-8")
     assert STOP_THRESHOLD == 0.10
-    assert "SPIKE STOP RULE: TRIGGERED" in run(9, 100)
-    text = run(10, 100)
+    assert "SPIKE STOP RULE: TRIGGERED" in report_for(tmp_path, n2_records(9, 100), "a")
+    text = report_for(tmp_path, n2_records(10, 100), "b")
     assert "SPIKE STOP RULE: not triggered" in text and "SPIKE STOP RULE: TRIGGERED" not in text
+
+
+def test_stop_rule_uses_clean_history_rate(tmp_path):
+    # all-turn rate 0.5, clean-history rate 0.0: fires
+    dirty_pass = [rec([turn(trig=True, passed=False), turn(trig=True, passed=True)], id=f"d{i}") for i in range(20)]
+    assert "SPIKE STOP RULE: TRIGGERED" in report_for(tmp_path, dirty_pass, "a")
+    # clean-history rate 1.0, all-turn rate 2/32: does not fire
+    recs = n2_records(2, 2) + [rec([turn(trig=False, passed=False), turn(trig=True, passed=False)], id=f"f{i}")
+                               for i in range(30)]
+    assert "SPIKE STOP RULE: not triggered" in report_for(tmp_path, recs, "b")
+
+
+def test_stop_rule_undetermined_without_clean_triggered_turns(tmp_path):
+    none = [rec([turn(trig=False), turn(trig=None)])]
+    only_dirty = [rec([turn(trig=False, passed=False), turn(trig=True, passed=False)])]
+    for name, recs in (("none", none), ("dirty", only_dirty)):
+        text = report_for(tmp_path, recs, name)
+        assert "SPIKE STOP RULE: undetermined (no triggered turns)" in text
+        assert "TRIGGERED" not in text
 
 
 def test_n2_identified_by_arm_not_filename_and_rule_only_with_n2(tmp_path, capsys):

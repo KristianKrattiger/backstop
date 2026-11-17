@@ -5,7 +5,7 @@ from scipy.stats import binomtest
 
 from study import analyze
 from study.analyze import (BOOT, expected_miss, g1, g2, holm, load, paired_success_test, reading, recovery_test,
-                           report, wilson_upper)
+                           report, trigger_turns, wilson_upper)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 Z = 1.6449
@@ -104,6 +104,51 @@ def test_recovery_no_triggered_turns_gives_nan_and_p_one():
 def test_recovery_is_reproducible():
     a, z = {"m": trig_recs(6, 4, "N2")}, {"m": trig_recs(4, 6, "N0")}
     assert recovery_test(a, z, ["m"]) == recovery_test(a, z, ["m"])
+
+
+def test_trigger_turns_clean_history_vs_all():
+    fail, ok = turn(trig=False, passed=False), turn(trig=False, passed=True)
+    r = rec("t", turns=[ok, turn(trig=True, passed=False), turn(trig=True, passed=True), fail, turn(trig=True)])
+    assert [t["pass"] for t in trigger_turns(r, "clean_history")] == [False]   # later ones follow a failed turn
+    assert len(trigger_turns(r, "all")) == 3
+    # an unchecked earlier turn (passes by convention) keeps the history clean; a failed checked one does not
+    r = rec("u", turns=[turn(checked=False, passed=True), turn(trig=True), fail, turn(trig=True)])
+    assert len(trigger_turns(r, "clean_history")) == 1 and len(trigger_turns(r, "all")) == 2
+    with pytest.raises(ValueError):
+        trigger_turns(r, "clean")
+
+
+def dirty_recs(n_clean_pass, n_clean_fail, n_dirty_fail, arm):
+    """tasks with one clean triggered turn (passing or failing) and tasks whose triggered turn follows a failure"""
+    out = trig_recs(n_clean_pass, n_clean_fail, arm)
+    for i in range(n_dirty_fail):
+        out[f"d{i}"] = rec(f"d{i}", arm=arm, turns=[turn(trig=False, passed=False), turn(trig=True, passed=False)])
+    return out
+
+
+def test_recovery_primary_is_clean_history_and_all_is_selectable(monkeypatch):
+    a, z = {"m": dirty_recs(4, 6, 0, "N2")}, {"m": dirty_recs(4, 6, 10, "N0")}
+    assert analyze.B_PRIMARY == "clean_history"
+    ra, rz, p_clean = recovery_test(a, z, ["m"])
+    assert (ra, rz) == (0.4, 0.4) and p_clean > 0.3          # clean history: no difference
+    assert recovery_test(a, z, ["m"], "all")[:2] == (0.4, 0.2)  # all: N0 diluted by turns after a failure
+    monkeypatch.setattr(analyze, "B_PRIMARY", "all")
+    _, rz_all, p_all = recovery_test(a, z, ["m"])
+    assert rz_all == 0.2 and p_all < p_clean
+
+
+def test_report_prints_both_recovery_rates_per_arm_and_h3_uses_primary():
+    data = {"llama": model_data("llama")}
+    for arm in ("N0", "N2"):   # 4 dirty failing triggered turns per arm: they count only under "all"
+        data["llama"][arm].update({f"d{i}": rec(f"d{i}", arm=arm, model="llama",
+                                                 turns=[turn(trig=False, passed=False), turn(trig=True, passed=False)])
+                                   for i in range(4)})
+    text = report(data, ["llama"])
+    h3 = next(l for l in text.splitlines() if l.strip().startswith("H3"))
+    assert "clean history" in h3 and "N2 0.667 vs N0 0.167" in h3    # 4/6 vs 1/6 over clean tasks only
+    for arm, clean, all_ in (("N0", "1/6", "1/10"), ("N1", "1/6", "1/6"), ("N2", "4/6", "4/10"), ("N3", "1/6", "1/6")):
+        line = next(l for l in text.splitlines() if l.strip().startswith(f"B {arm}"))
+        assert f"clean history (primary) {clean}" in line and f"all trigger turns (secondary) {all_}" in line
 
 
 # --- g1 ------------------------------------------------------------------------------------------------------------

@@ -21,6 +21,8 @@ BOOT, SEED = 10000, 20262
 Z = 1.6449
 ALPHA, G1_MAX, G2_MAX = 0.05, 0.05, 1.10
 GUARD_FAILED = "guardrail failed — gain not clean"
+B_DEFS = {"clean_history": "clean history", "all": "all trigger turns"}
+B_PRIMARY = "clean_history"  # the definition of outcome B that feeds H3; "all" is the registered alternative
 # name, arm, reference, outcome
 HYPS = (("H1", "N2", "N0", "success"), ("H2", "N1", "N0", "success"),
         ("H3", "N2", "N0", "recovery"), ("H4", "N2", "N1", "success"))
@@ -73,16 +75,35 @@ def paired_success_test(arm_recs, n0_recs, families):
     return b, c, binom_p(b, c)
 
 
-def _trig_counts(recs, families):
+def trigger_turns(record, b_def):
+    """the turns of one record that outcome B counts: the trigger fired at the first stop. "clean_history" keeps
+    only those whose earlier checked turns in the task all passed (in-turn recovery, spec 1); "all" keeps every one"""
+    if b_def not in B_DEFS:
+        raise ValueError(f"unknown definition of B: {b_def!r}")
+    out, clean = [], True
+    for t in record["turns"]:
+        if t["trigger_at_first_stop"] is True and (clean or b_def == "all"):
+            out.append(t)
+        clean = clean and (t["pass"] or not t["checked"])
+    return out
+
+
+def _trig_counts(recs, families, b_def):
     """per family: array (tasks, 2) of triggered turns and triggered turns that pass BFCL's check"""
     out = []
     for f in families:
         rows = []
         for r in _base(recs[f]).values():
-            ts = [t for t in r["turns"] if t["trigger_at_first_stop"] is True]
+            ts = trigger_turns(r, b_def)
             rows.append((len(ts), sum(1 for t in ts if t["checked"] and t["pass"])))
         out.append(np.array(rows, float).reshape(-1, 2))
     return out
+
+
+def b_counts(recs, families, b_def):
+    """(triggered turns passing, triggered turns) over base records"""
+    tot = sum((c.sum(axis=0) for c in _trig_counts(recs, families, b_def)), np.zeros(2))
+    return int(tot[1]), int(tot[0])
 
 
 def _boot_rates(counts, rng):
@@ -94,8 +115,10 @@ def _boot_rates(counts, rng):
         return tot[:, 1] / tot[:, 0]
 
 
-def recovery_test(arm_recs, n0_recs, families):
-    ca, cz = _trig_counts(arm_recs, families), _trig_counts(n0_recs, families)
+def recovery_test(arm_recs, n0_recs, families, b_def=None):
+    """H3 on B; b_def defaults to B_PRIMARY"""
+    b_def = b_def or B_PRIMARY
+    ca, cz = _trig_counts(arm_recs, families, b_def), _trig_counts(n0_recs, families, b_def)
     rate = lambda cs: (lambda t: t[1] / t[0] if t[0] else nan)(sum(c.sum(axis=0) for c in cs))
     ra, rz = rate(ca), rate(cz)
     if isnan(ra) or isnan(rz):
@@ -203,12 +226,22 @@ def _hyps(data, models):
                 detail = f"success {arm} {_success(a, models):.3f} vs {ref} {_success(z, models):.3f}, b={b} c={c}"
             else:
                 ra, rz, p = recovery_test(a, z, models)
-                detail = f"recovery {arm} {ra:.3f} vs {ref} {rz:.3f} (triggered turns passing)"
+                detail = f"recovery, {B_DEFS[B_PRIMARY]}: {arm} {ra:.3f} vs {ref} {rz:.3f} (triggered turns passing)"
         except ValueError as e:
             out[name] = (None, f"not tested: {e}")
             continue
         out[name] = (p, detail)
     return out
+
+
+def _b_rates(recs, families):
+    """both definitions of B, the one feeding H3 first, each labelled"""
+    parts = []
+    for d in sorted(B_DEFS, key=lambda d: d != B_PRIMARY):
+        x, n = b_counts(recs, families, d)
+        parts.append(f"{B_DEFS[d]} ({'primary' if d == B_PRIMARY else 'secondary'}) {x}/{n} = "
+                     + (f"{x / n:.3f}" if n else "n/a"))
+    return ", ".join(parts)
 
 
 def _desc(recs):
@@ -245,6 +278,11 @@ def report(data, confirmatory_models):
         head = f"  {name} {arm} > {ref} on {'task success' if kind == 'success' else 'recovery'}:"
         P(f"{head} {detail}; untested counts as p = 1 in Holm" if p is None else
           f"{head} p={p:.4f} (Holm {adj[name]:.4f}) {'HOLDS' if holds[name] else 'fails'} | {detail}")
+    P(f"  Recovery (B) by arm, triggered turns passing; H3 uses the primary definition. Clean history: no earlier "
+      "checked turn in the task failed.")
+    for arm in ARMS:
+        a = _arm(data, cm, arm)
+        P(f"    B {arm}: " + ("not available (arm missing)" if a is None else _b_rates(a, cm)))
 
     P(f"\nGUARDRAILS (pooled over {', '.join(cm)}; G1 holds if one-sided 95% upper <= {G1_MAX}, "
       f"G2 holds if 95th percentile <= {G2_MAX})")
@@ -302,7 +340,7 @@ def report(data, confirmatory_models):
                         mech[t["mechanism"]] = mech.get(t["mechanism"], 0) + 1
             wr = [_wrong(r) for r in _base(recs).values()]
             P(f"    {arm}: base {len(_base(recs))}, miss {len(_miss(recs))}, success {_success({m: recs}, [m]):.3f}, "
-              f"wrong actions/task {sum(wr) / max(len(wr), 1):.3f}, {_desc(recs)}, "
+              f"wrong actions/task {sum(wr) / max(len(wr), 1):.3f}, recovery {_b_rates({m: recs}, [m])}, {_desc(recs)}, "
               f"stop-correct turns with a state-changing call {changed}/{len(st)}, "
               f"mechanisms {json.dumps(mech, sort_keys=True)}")
     return out.getvalue()
