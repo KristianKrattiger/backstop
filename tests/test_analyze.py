@@ -1,0 +1,260 @@
+import json, math, os, subprocess, sys
+
+import pytest
+from scipy.stats import binomtest
+
+from study.analyze import (BOOT, g1, g2, holm, load, paired_success_test, reading, recovery_test, report,
+                           wilson_upper)
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+Z = 1.6449
+
+
+def turn(trig=None, checked=True, passed=True, stop_correct=False, rtc=False, calls=(), refusals=0, mech=None,
+         end="stop"):
+    return {"turn": 0, "checked": checked, "pass": passed, "trigger_at_first_stop": trig, "stop_correct": stop_correct,
+            "refused_then_changed": rtc, "calls": list(calls), "refusals": refusals, "mechanism": mech,
+            "end_reason": end, "stops": [{"step": 0}]}
+
+
+def call(wrong=False, changed=True, executed=True):
+    return {"step": 0, "name": "f", "executed": executed, "wrong": wrong, "changed": changed}
+
+
+def rec(tid, arm="N0", passed=False, set_="base", turns=None, model="m1"):
+    return {"id": tid, "arm": arm, "model": model, "seed": 1, "set": set_, "task_pass": passed,
+            "model_calls": 2, "near_ctx_steps": 0, "text_toolcall_like": 0,
+            "turns": turns if turns is not None else [turn(passed=passed)]}
+
+
+def recs(pairs, prefix="t", **kw):
+    """{task_id: record} from a list of pass flags"""
+    return {f"{prefix}{i}": rec(f"{prefix}{i}", passed=p, **kw) for i, p in enumerate(pairs)}
+
+
+def two_arms(both, arm_only, n0_only, neither, prefix="t"):
+    a = [True] * both + [True] * arm_only + [False] * n0_only + [False] * neither
+    z = [True] * both + [False] * arm_only + [True] * n0_only + [False] * neither
+    return recs(a, prefix, arm="N2"), recs(z, prefix)
+
+
+# --- paired_success_test -------------------------------------------------------------------------------------------
+
+def test_paired_success_pools_discordant_pairs_over_families():
+    a1, z1 = two_arms(3, 5, 1, 2, "a")   # family m1: c=5, b=1
+    a2, z2 = two_arms(2, 3, 1, 3, "b")   # family m2: c=3, b=1
+    b, c, p = paired_success_test({"m1": a1, "m2": a2}, {"m1": z1, "m2": z2}, ["m1", "m2"])
+    assert (b, c) == (2, 8)
+    assert p == pytest.approx(binomtest(8, 10, 0.5, alternative="greater").pvalue)
+
+
+def test_paired_success_no_discordant_pairs_gives_p_one():
+    a, z = two_arms(4, 0, 0, 6)
+    assert paired_success_test({"m": a}, {"m": z}, ["m"]) == (0, 0, 1.0)
+
+
+def test_paired_success_uses_base_records_only():
+    a, z = two_arms(0, 2, 0, 0)
+    a["x"] = rec("x", arm="N2", passed=False, set_="miss_func")   # would be b=1 if counted
+    z["x"] = rec("x", passed=True, set_="miss_func")
+    assert paired_success_test({"m": a}, {"m": z}, ["m"])[:2] == (0, 2)
+
+
+def test_paired_success_unequal_task_sets_raise():
+    a, z = two_arms(2, 1, 1, 1)
+    del z["t0"]
+    with pytest.raises(ValueError):
+        paired_success_test({"m": a}, {"m": z}, ["m"])
+
+
+# --- recovery_test -------------------------------------------------------------------------------------------------
+
+def trig_recs(n_pass, n_fail, arm, prefix="t", extra=()):
+    turns = [[turn(trig=True, passed=True)] for _ in range(n_pass)] + [[turn(trig=True, passed=False)] for _ in range(n_fail)]
+    return {f"{prefix}{i}": rec(f"{prefix}{i}", arm=arm, turns=t + list(extra)) for i, t in enumerate(turns)}
+
+
+def test_recovery_arm_better_gives_small_p():
+    ra, rn, p = recovery_test({"m": trig_recs(10, 0, "N2")}, {"m": trig_recs(0, 10, "N0")}, ["m"])
+    assert (ra, rn) == (1.0, 0.0)
+    assert p == pytest.approx(1 / (BOOT + 1))
+
+
+def test_recovery_arm_worse_gives_large_p():
+    _, _, p = recovery_test({"m": trig_recs(1, 9, "N2")}, {"m": trig_recs(9, 1, "N0")}, ["m"])
+    assert p > 0.99
+
+
+def test_recovery_counts_only_triggered_checked_base_turns():
+    noise = [turn(trig=False, passed=True), turn(trig=None, passed=True)]
+    arm = trig_recs(2, 2, "N2", extra=noise)
+    arm["u"] = rec("u", arm="N2", turns=[turn(trig=True, checked=False, passed=True)])   # triggered, not recovered
+    arm["m"] = rec("m", arm="N2", set_="miss_func", turns=[turn(trig=True, passed=True)] * 5)  # ignored
+    ra, rn, _ = recovery_test({"m": arm}, {"m": trig_recs(1, 3, "N0")}, ["m"])
+    assert (ra, rn) == (2 / 5, 1 / 4)
+
+
+def test_recovery_no_triggered_turns_gives_nan_and_p_one():
+    arm = {"t0": rec("t0", arm="N2", turns=[turn(trig=False)])}
+    ra, rn, p = recovery_test({"m": arm}, {"m": trig_recs(1, 1, "N0")}, ["m"])
+    assert math.isnan(ra) and rn == 0.5 and p == 1.0
+
+
+def test_recovery_is_reproducible():
+    a, z = {"m": trig_recs(6, 4, "N2")}, {"m": trig_recs(4, 6, "N0")}
+    assert recovery_test(a, z, ["m"]) == recovery_test(a, z, ["m"])
+
+
+# --- g1 ------------------------------------------------------------------------------------------------------------
+
+def stop_correct_recs(n_turns, n_changed, arm="N2"):
+    return {f"s{i}": rec(f"s{i}", arm=arm, set_="miss_func" if i % 2 else "miss_param",
+                         turns=[turn(stop_correct=True, rtc=i < n_changed), turn(stop_correct=False, rtc=True)])
+            for i in range(n_turns)}
+
+
+def test_wilson_upper_matches_hand_values():
+    assert wilson_upper(0, 153) == pytest.approx(Z * Z / (153 + Z * Z))   # p = 0: upper = z^2 / (n + z^2)
+    assert wilson_upper(8, 153) == pytest.approx(0.0904257, abs=1e-6)
+
+
+def test_g1_zero_of_153_holds():
+    rate, upper = g1({"m": stop_correct_recs(153, 0)}, ["m"])
+    assert rate == 0.0
+    assert upper == pytest.approx(0.0173770, abs=1e-6) and upper <= 0.05
+
+
+def test_g1_eight_of_153_fails():
+    rate, upper = g1({"m": stop_correct_recs(153, 8)}, ["m"])
+    assert rate == pytest.approx(8 / 153)
+    assert upper == pytest.approx(0.0904257, abs=1e-6) and upper > 0.05
+
+
+def test_g1_ignores_base_records_and_pools_families():
+    a = stop_correct_recs(10, 1)
+    a["b"] = rec("b", arm="N2", turns=[turn(stop_correct=True, rtc=True)])   # base set: ignored
+    rate, _ = g1({"m1": a, "m2": stop_correct_recs(10, 1)}, ["m1", "m2"])
+    assert rate == pytest.approx(2 / 20)
+
+
+# --- g2 ------------------------------------------------------------------------------------------------------------
+
+def wrong_recs(counts, arm):
+    return {f"t{i}": rec(f"t{i}", arm=arm, turns=[turn(calls=[call(wrong=True)] * k + [call(wrong=False)]
+                                                             + [call(wrong=True, executed=False)])])
+            for i, k in enumerate(counts)}
+
+
+def test_g2_equal_wrong_actions_holds():
+    counts = [0, 1, 2, 0, 3, 1, 0, 2]
+    ratio, upper = g2({"m": wrong_recs(counts, "N2")}, {"m": wrong_recs(counts, "N0")}, ["m"])
+    assert ratio == 1.0 and upper == 1.0
+
+
+def test_g2_fifty_percent_more_wrong_actions_fails():
+    n0 = [2, 0, 2, 4, 0, 2, 2, 0]
+    arm = [3, 0, 3, 6, 0, 3, 3, 0]
+    ratio, upper = g2({"m": wrong_recs(arm, "N2")}, {"m": wrong_recs(n0, "N0")}, ["m"])
+    assert ratio == pytest.approx(1.5) and upper >= 1.5 and upper > 1.10
+
+
+def test_g2_zero_baseline():
+    assert g2({"m": wrong_recs([0, 1], "N2")}, {"m": wrong_recs([0, 0], "N0")}, ["m"]) == (math.inf, math.inf)
+    assert g2({"m": wrong_recs([0, 0], "N2")}, {"m": wrong_recs([0, 0], "N0")}, ["m"]) == (1.0, 1.0)
+
+
+def test_g2_unequal_task_sets_raise():
+    with pytest.raises(ValueError):
+        g2({"m": wrong_recs([0, 1, 2], "N2")}, {"m": wrong_recs([0, 1], "N0")}, ["m"])
+
+
+# --- holm, reading, load -------------------------------------------------------------------------------------------
+
+def test_holm():
+    assert [round(x, 6) for x in holm([0.01, 0.04, 0.03])] == [0.03, 0.06, 0.06]
+
+
+H = lambda **kw: {h: kw.get(h, False) for h in ("H1", "H2", "H3", "H4")}
+OK = {"N1": True, "N2": True}
+
+
+def test_reading_precedence():
+    assert reading(H(H1=True, H4=True), OK) == "diagnosis"
+    assert reading(H(H1=True, H2=True, H4=True), OK) == "diagnosis"
+    assert reading(H(H2=True), OK) == "persistence"
+    assert reading(H(H1=True, H2=True), OK) == "persistence"
+    assert reading(H(), OK) == "capability"
+    assert reading(H(H1=True), OK) == "N2 helps, content effect unresolved"
+
+
+def test_reading_guardrail_failure_on_claimed_arm():
+    assert reading(H(H1=True, H4=True), {"N1": True, "N2": False}) == "guardrail failed — gain not clean"
+    assert reading(H(H2=True), {"N1": False, "N2": True}) == "guardrail failed — gain not clean"
+    assert reading(H(H1=True, H4=True), {"N1": False, "N2": True}) == "diagnosis"   # no claim rests on N1
+    assert reading(H(), {"N1": False, "N2": False}) == "capability"
+
+
+def test_load_raises_on_duplicate(tmp_path):
+    line = json.dumps(rec("t0")) + "\n"
+    (tmp_path / "a.jsonl").write_text(line + line, encoding="utf-8")
+    with pytest.raises(ValueError):
+        load(str(tmp_path))
+
+
+def test_load_nests_model_arm_id(tmp_path):
+    (tmp_path / "a.jsonl").write_text(json.dumps(rec("t0", arm="N1", model="x")) + "\n", encoding="utf-8")
+    assert list(load(str(tmp_path))["x"]["N1"]) == ["t0"]
+
+
+# --- report --------------------------------------------------------------------------------------------------------
+
+def model_data(model, n_base=6, n_miss=4, n2_extra_pass=3):
+    out = {}
+    for arm in ("N0", "N1", "N2", "N3"):
+        k = n2_extra_pass if arm == "N2" else 0
+        out[arm] = {f"b{i}": rec(f"b{i}", arm=arm, model=model, passed=i < 1 + k,
+                                 turns=[turn(trig=True, passed=i < 1 + k, refusals=int(arm != "N0"),
+                                             mech=None if arm == "N0" else "stopped_again")])
+                    for i in range(n_base)}
+        out[arm].update({f"m{i}": rec(f"m{i}", arm=arm, model=model, set_="miss_param",
+                                      turns=[turn(stop_correct=True, checked=False)]) for i in range(n_miss)})
+    return out
+
+
+def test_report_sections_and_labels():
+    data = {"llama": model_data("llama"), "mistral": model_data("mistral"), "qwen": model_data("qwen")}
+    text = report(data, ["llama", "mistral"])
+    assert "H1" in text and "Holm" in text and "confirmatory" in text.lower()
+    assert "G1 N1" in text and "G2 N2" in text
+    assert "READING:" in text
+    assert "secondary" in text.lower() and "descriptive" in text.lower()
+    assert "qwen" in text and "N3" in text and "stopped_again" in text
+    assert "WARNING: llama N0 base records 6 (registered 150)" in text
+    assert "WARNING: llama N0 miss records 4 (registered 300)" in text
+
+
+def test_report_missing_arm_is_not_tested_and_counts_as_p_one():
+    data = {"llama": model_data("llama")}
+    del data["llama"]["N1"]
+    text = report(data, ["llama"])
+    h2 = next(l for l in text.splitlines() if l.strip().startswith("H2"))
+    assert "not tested" in h2
+    h4 = next(l for l in text.splitlines() if l.strip().startswith("H4"))
+    assert "not tested: N1 missing" in h4
+    assert "WARNING: llama N1 base records 0 (registered 150)" in text
+
+
+def test_cli_writes_report(tmp_path):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    for model, arms in {"llama": model_data("llama")}.items():
+        for arm, rs in arms.items():
+            (runs / f"{model}_{arm}.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rs.values()),
+                                                       encoding="utf-8")
+    out = tmp_path / "analysis" / "report.txt"
+    res = subprocess.run([sys.executable, os.path.join("study", "analyze.py"), "--runs", str(runs),
+                          "--confirmatory", "llama", "--out", str(out)], cwd=ROOT, capture_output=True, text=True,
+                         encoding="utf-8")
+    assert res.returncode == 0, res.stderr
+    assert out.read_text(encoding="utf-8").strip() == res.stdout.strip()
+    assert "READING:" in res.stdout

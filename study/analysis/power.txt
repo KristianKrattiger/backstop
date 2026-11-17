@@ -1,0 +1,5 @@
+Power simulation for H1 (pooled paired test, alpha 0.0125 = Holm's strictest step of four), 2 families x 150 tasks, 5000 sims, seed 20262.
+N0 outcomes resampled from 150 qwen2.5:7b A0 tasks, base rate 0.220.
+Assumption: the arm only turns failing tasks into passes (no arm-induced failures), so discordant pairs come from the effect alone.
+power at effect 0.08: 1.000
+80% power: reached at effect 0.04 (the smallest effect searched), power 0.956
