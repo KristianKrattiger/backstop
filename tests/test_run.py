@@ -39,3 +39,24 @@ def test_confirmatory_refused_without_registration(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as e:
         runner.guard_confirmatory()
     assert "not registered" in str(e.value)
+
+
+def test_confirmatory_refused_when_hashes_differ(tmp_path, monkeypatch):
+    prereg = tmp_path / "PREREG.md"
+    prereg.write_text("registered", encoding="utf-8")
+    monkeypatch.setattr(runner, "PREREG", str(prereg))
+    with pytest.raises(SystemExit) as e:
+        runner.guard_confirmatory(check=lambda: False)
+    assert "differ" in str(e.value)
+
+
+def test_confirmatory_guard_uses_hashes_check_by_default(tmp_path, monkeypatch):
+    from study import hashes
+    prereg = tmp_path / "PREREG.md"
+    prereg.write_text("registered", encoding="utf-8")
+    monkeypatch.setattr(runner, "PREREG", str(prereg))
+    monkeypatch.setattr(hashes, "check", lambda: False)
+    with pytest.raises(SystemExit):
+        runner.guard_confirmatory()
+    monkeypatch.setattr(hashes, "check", lambda: True)
+    runner.guard_confirmatory()
