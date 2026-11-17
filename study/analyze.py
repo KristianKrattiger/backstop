@@ -200,7 +200,7 @@ def reading(holds, guards):
         return "content contrast only: N2 beats N1 but neither beats no nudge"
     if not (H1 or H2 or H3):
         return "capability"
-    return "no registered reading: H2 and H4 hold, H1 does not"  # the one combination R2 leaves open
+    return "mixed: both nudges help, ordering inconsistent"  # the combination R2 left open; owner's label, spike checkpoint 2026-11-17
 
 
 def load(runs_dir):

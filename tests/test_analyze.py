@@ -308,10 +308,10 @@ def test_reading_capability_only_when_none_of_h1_h2_h3_holds():
     assert reading(H(), {g: None for g in GUARDS}) == "capability"
 
 
-def test_reading_h2_and_h4_without_h1_has_no_registered_reading():
-    # R2's precedence covers every other combination; this one is reported as unclassified, not forced
+def test_reading_h2_and_h4_without_h1_is_mixed():
+    # R2 left this combination open; the owner labelled it at the spike checkpoint (2026-11-17)
     for h3 in (False, True):
-        assert reading(H(H2=True, H4=True, H3=h3), OK) == "no registered reading: H2 and H4 hold, H1 does not"
+        assert reading(H(H2=True, H4=True, H3=h3), OK) == "mixed: both nudges help, ordering inconsistent"
 
 
 def test_reading_guardrail_failure_on_claimed_arm():
@@ -364,7 +364,9 @@ def model_data(model, n_base=6, n_miss=4, n2_extra_pass=3):
     return out
 
 
-def test_report_sections_and_labels():
+def test_report_sections_and_labels(monkeypatch):
+    import tasks
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", None)   # this test is about the full miss sets
     data = {"llama": model_data("llama"), "mistral": model_data("mistral"), "qwen": model_data("qwen")}
     text = report(data, ["llama", "mistral"])
     assert "H1" in text and "Holm" in text and "confirmatory" in text.lower()
@@ -393,7 +395,9 @@ def reading_line(text):
     return next(l for l in text.splitlines() if l.startswith("READING:"))
 
 
-def test_report_misspelled_confirmatory_model_warns_and_is_incomplete():
+def test_report_misspelled_confirmatory_model_warns_and_is_incomplete(monkeypatch):
+    import tasks
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", None)   # this test is about the full miss sets
     text = report({"llama": model_data("llama")}, ["lama"])
     for arm in ("N0", "N1", "N2", "N3"):
         assert f"WARNING: lama {arm} base records 0 (registered 150)" in text
@@ -458,6 +462,7 @@ def test_report_refused_then_changed_rate_among_refused_stop_correct_turns():
 
 def test_expected_miss_count_follows_miss_sample(monkeypatch):
     import tasks
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", None)
     assert expected_miss() == 300
     text = report({"llama": model_data("llama")}, ["llama"])
     assert "WARNING: llama N0 miss records 4 (registered 300)" in text
