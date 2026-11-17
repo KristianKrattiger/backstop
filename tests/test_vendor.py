@@ -7,6 +7,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BFCL = os.path.join(ROOT, "adapters", "bfcl")
 SOURCES = os.path.join(BFCL, "SOURCES.md")
 SETS = os.path.join(BFCL, "vendor", "bfcl", "data", "sets")
+# Files authored for backstop (not vendored copies); SOURCES.md lists only copies.
+AUTHORED = {"tasks.py"}
 ROW = re.compile(r"^\| `([^`]+)` \| `([^`]+)` \| ([0-9a-f]{7,40}) \| ([0-9a-f]{64}) \|$", re.M)
 
 
@@ -35,7 +37,7 @@ def test_sources_lists_every_file():
         dirs[:] = [x for x in dirs if x != "__pycache__"]
         for fn in files:
             rel = os.path.relpath(os.path.join(d, fn), BFCL).replace(os.sep, "/")
-            if rel != "SOURCES.md":
+            if rel != "SOURCES.md" and rel not in AUTHORED:
                 on_disk.add(rel)
     assert on_disk == listed
 
