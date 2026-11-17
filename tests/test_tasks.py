@@ -16,14 +16,25 @@ def _ids(path):
 
 def test_counts():
     conf = tasks.confirmatory_tasks()
-    assert len(conf) == 450
-    for name in ("base", "miss_func", "miss_param"):
-        assert sum(1 for t in conf if t["set"] == name) == 150
+    assert len(conf) == 350   # registered value: base 150 + 100 per miss set
+    assert sum(1 for t in conf if t["set"] == "base") == 150
+    for name in ("miss_func", "miss_param"):
+        assert sum(1 for t in conf if t["set"] == name) == 100
     assert len(tasks.spike_tasks()) == 50
 
 
-def test_miss_sample_none_keeps_full_sets():
-    assert tasks.MISS_SAMPLE is None   # the owner sets it at the checkpoint, not in code review
+def test_miss_sample_registered_value():
+    assert tasks.MISS_SAMPLE == 100   # the owner set it at the spike checkpoint (2026-11-17)
+    conf = tasks.confirmatory_tasks()
+    assert len(conf) == 350
+    for name in ("miss_func", "miss_param"):
+        ts = [t for t in conf if t["set"] == name]
+        assert len(ts) == 100
+        assert sum(len(tasks.stop_correct_turns(t)) for t in ts) == 101
+
+
+def test_miss_sample_none_keeps_full_sets(monkeypatch):
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", None)
     conf = tasks.confirmatory_tasks()
     assert len(conf) == 450
     for name in ("miss_func", "miss_param"):
@@ -95,7 +106,8 @@ def test_miss_question_and_answer_ids_match():
         assert all("ground_truth" in t for t in tasks.load_set(name))
 
 
-def test_stop_correct_counts():
+def test_stop_correct_counts(monkeypatch):
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", None)   # about the full sets
     for name in ("miss_func", "miss_param"):
         total = sum(
             len(tasks.stop_correct_turns(t))
