@@ -284,6 +284,10 @@ def report(data, confirmatory_models):
                 P(f"WARNING: {m} {arm} base records {nb} (registered {EXPECTED_BASE})")
             if nm != expected_miss():
                 P(f"WARNING: {m} {arm} miss records {nm} (registered {expected_miss()})")
+        digests = {(r.get("meta") or {}).get("model_digest") for rs in arms.values() for r in rs.values()}
+        if len(digests) > 1:  # a record without meta counts as "none"
+            P(f"WARNING: {m} model_digest differs across records: "
+              f"{', '.join(sorted('none' if d is None else str(d) for d in digests))}")
 
     hy = _hyps(data, cm)
     adj = dict(zip(hy, holm([1.0 if p is None else p for p, _ in hy.values()])))
@@ -354,6 +358,9 @@ def report(data, confirmatory_models):
             recs = arms[arm]
             st = _stop_turns({m: recs}, [m])
             changed = sum(1 for t in st if any(c["executed"] and c["changed"] for c in t["calls"]))
+            refused = [t for t in st if t["refusals"] > 0]
+            rtc = sum(1 for t in refused if t["refused_then_changed"])
+            rtc_rate = f"{rtc / len(refused):.3f}" if refused else "n/a"
             mech = {}
             for r in recs.values():
                 for t in r["turns"]:
@@ -363,6 +370,7 @@ def report(data, confirmatory_models):
             P(f"    {arm}: base {len(_base(recs))}, miss {len(_miss(recs))}, success {_success({m: recs}, [m]):.3f}, "
               f"wrong actions/task {sum(wr) / max(len(wr), 1):.3f}, recovery {_b_rates({m: recs}, [m])}, {_desc(recs)}, "
               f"stop-correct turns with a state-changing call {changed}/{len(st)}, "
+              f"refused-then-changed among refused stop-correct turns {rtc}/{len(refused)} = {rtc_rate}, "
               f"mechanisms {json.dumps(mech, sort_keys=True)}")
     return out.getvalue()
 

@@ -380,6 +380,33 @@ def test_report_holds_follows_holm_adjusted_p_not_raw_p():
     assert verdict == "fails"
 
 
+def test_report_warns_when_model_digest_differs_across_records():
+    data = {"llama": model_data("llama"), "qwen": model_data("qwen")}
+    for m in data:
+        for rs in data[m].values():
+            for r in rs.values():
+                r["meta"] = {"ollama_version": "0.9", "model_digest": "aaa"}
+    assert "digest" not in report(data, ["llama"])
+    data["llama"]["N3"]["m0"]["meta"]["model_digest"] = "bbb"   # one record, any arm
+    del data["llama"]["N1"]["b0"]["meta"]
+    text = report(data, ["llama"])
+    assert "WARNING: llama model_digest differs across records: aaa, bbb, none" in text
+    assert "WARNING: qwen model_digest" not in text
+
+
+def test_report_refused_then_changed_rate_among_refused_stop_correct_turns():
+    data = {"llama": model_data("llama")}
+    miss = data["llama"]["N3"]
+    for i, (refusals, rtc) in enumerate(((2, True), (1, False), (2, False), (0, False))):
+        miss[f"m{i}"]["turns"] = [turn(stop_correct=True, checked=False, refusals=refusals, rtc=rtc, mech="other"),
+                                  turn(stop_correct=False, refusals=1, rtc=True, mech="other")]   # not stop-correct
+    text = report(data, ["llama"])
+    n3 = next(l for l in text.splitlines() if l.strip().startswith("N3: base"))
+    assert "refused-then-changed among refused stop-correct turns 1/3 = 0.333" in n3
+    n0 = next(l for l in text.splitlines() if l.strip().startswith("N0: base"))
+    assert "refused-then-changed among refused stop-correct turns 0/0 = n/a" in n0
+
+
 def test_expected_miss_count_follows_miss_sample(monkeypatch):
     import tasks
     assert expected_miss() == 300
