@@ -276,9 +276,10 @@ def report(data, confirmatory_models):
     cm = list(confirmatory_models)
     P(f"BACKSTOP REPORT. Confirmatory: H1-H4 pooled over {', '.join(cm)} (Holm, alpha {ALPHA}), guardrails G1/G2 "
       "for N1 and N2, and the reading. Everything else is secondary or descriptive.")
-    for m in sorted(data):
-        for arm in sorted(set(ARMS) | set(data[m])):  # a registered arm with no file counts as 0 records
-            nb, nm = len(_base(data[m].get(arm, {}))), len(_miss(data[m].get(arm, {})))
+    for m in sorted(set(data) | set(cm)):  # a confirmatory model with no records (e.g. misspelled) is warned too
+        arms = data.get(m, {})
+        for arm in sorted(set(ARMS) | set(arms)):  # a registered arm with no file counts as 0 records
+            nb, nm = len(_base(arms.get(arm, {}))), len(_miss(arms.get(arm, {})))
             if nb != EXPECTED_BASE:
                 P(f"WARNING: {m} {arm} base records {nb} (registered {EXPECTED_BASE})")
             if nm != expected_miss():
@@ -372,7 +373,12 @@ def main(argv=None):
     ap.add_argument("--confirmatory", required=True, nargs="+")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
-    text = report(load(a.runs), a.confirmatory)
+    data = load(a.runs)
+    empty = [m for m in a.confirmatory if not any(data.get(m, {}).values())]
+    if empty:
+        sys.exit(f"confirmatory model(s) with no records in {a.runs}: {', '.join(empty)} "
+                 f"(models with records: {', '.join(sorted(data)) or 'none'}); no report written")
+    text = report(data, a.confirmatory)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8") as f:
         f.write(text)

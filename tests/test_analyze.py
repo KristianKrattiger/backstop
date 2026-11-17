@@ -1,4 +1,4 @@
-import json, math, os, subprocess, sys
+import json, math, os, re, subprocess, sys
 
 import pytest
 from scipy.stats import binomtest
@@ -336,6 +336,48 @@ def test_report_missing_arm_is_not_tested_and_counts_as_p_one():
     h4 = next(l for l in text.splitlines() if l.strip().startswith("H4"))
     assert "not tested: N1 missing" in h4
     assert "WARNING: llama N1 base records 0 (registered 150)" in text
+    assert "READING: incomplete: H2, H4 not tested" in text
+    assert "G1 N1: not tested (N1 missing)" in text
+
+
+def reading_line(text):
+    return next(l for l in text.splitlines() if l.startswith("READING:"))
+
+
+def test_report_misspelled_confirmatory_model_warns_and_is_incomplete():
+    text = report({"llama": model_data("llama")}, ["lama"])
+    for arm in ("N0", "N1", "N2", "N3"):
+        assert f"WARNING: lama {arm} base records 0 (registered 150)" in text
+        assert f"WARNING: lama {arm} miss records 0 (registered 300)" in text
+    assert "WARNING: llama N0 base records 6 (registered 150)" in text   # data models still warned
+    assert reading_line(text) == "READING: incomplete: H1, H2, H3, H4 not tested"
+
+
+def strong_data(model="llama", n_base=20, n2_extra_pass=10, n_miss=60):
+    """H1, H3, H4 hold after Holm; H2 does not; enough stop-correct turns for G1 to hold"""
+    return model_data(model, n_base=n_base, n_miss=n_miss, n2_extra_pass=n2_extra_pass)
+
+
+def test_report_failing_g1_flips_reading_to_guardrail_failed():
+    data = {"llama": strong_data()}
+    text = report(data, ["llama"])
+    assert "G1 N2 wrongly refused stops: 0.000 of 60 stop-correct turns" in text and "HOLDS" in text
+    assert reading_line(text) == "READING: diagnosis"
+    for i in range(6):   # 6 of 60 refused-then-changed: upper well above 0.05
+        data["llama"]["N2"][f"m{i}"]["turns"][0]["refused_then_changed"] = True
+    text = report(data, ["llama"])
+    g1_line = next(l for l in text.splitlines() if l.strip().startswith("G1 N2"))
+    assert "0.100 of 60" in g1_line and g1_line.endswith("fails")
+    assert reading_line(text) == "READING: guardrail failed — gain not clean"
+
+
+def test_report_holds_follows_holm_adjusted_p_not_raw_p():
+    text = report({"llama": strong_data(n2_extra_pass=5)}, ["llama"])   # H1: c=5, b=0, raw p = 1/32
+    h1 = next(l for l in text.splitlines() if l.strip().startswith("H1"))
+    m = re.search(r"p=([0-9.]+) \(Holm ([0-9.]+)\) (HOLDS|fails)", h1)
+    raw, adj, verdict = float(m.group(1)), float(m.group(2)), m.group(3)
+    assert raw == pytest.approx(1 / 32, abs=1e-4) and raw < 0.05 <= adj
+    assert verdict == "fails"
 
 
 def test_expected_miss_count_follows_miss_sample(monkeypatch):
@@ -363,3 +405,17 @@ def test_cli_writes_report(tmp_path):
     assert res.returncode == 0, res.stderr
     assert out.read_text(encoding="utf-8").strip() == res.stdout.strip()
     assert "READING:" in res.stdout
+
+
+def test_cli_exits_non_zero_when_a_confirmatory_model_has_no_records(tmp_path):
+    runs = tmp_path / "runs"
+    runs.mkdir()
+    lines = "".join(json.dumps(r) + "\n" for r in model_data("llama")["N0"].values())
+    (runs / "llama_N0.jsonl").write_text(lines, encoding="utf-8")
+    out = tmp_path / "report.txt"
+    res = subprocess.run([sys.executable, os.path.join("study", "analyze.py"), "--runs", str(runs),
+                          "--confirmatory", "llama", "lama", "--out", str(out)], cwd=ROOT, capture_output=True,
+                         text=True, encoding="utf-8")
+    assert res.returncode != 0
+    assert "lama" in res.stderr and "no records" in res.stderr
+    assert not out.exists()
