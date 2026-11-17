@@ -221,23 +221,71 @@ def test_holm():
 
 
 H = lambda **kw: {h: kw.get(h, False) for h in ("H1", "H2", "H3", "H4")}
-OK = {"N1": True, "N2": True}
+GUARDS = ("G1 N1", "G2 N1", "G1 N2", "G2 N2")
+G = lambda **kw: {g: kw.get(g.replace(" ", "_"), True) for g in GUARDS}   # G(G2_N1=False): that one fails
+OK = G()
+GF = "guardrail failed — gain not clean"
 
 
-def test_reading_precedence():
+def test_reading_diagnosis():
     assert reading(H(H1=True, H4=True), OK) == "diagnosis"
     assert reading(H(H1=True, H2=True, H4=True), OK) == "diagnosis"
+    assert reading(H(H1=True, H3=True, H4=True), OK) == "diagnosis"
+
+
+def test_reading_persistence():
     assert reading(H(H2=True), OK) == "persistence"
     assert reading(H(H1=True, H2=True), OK) == "persistence"
-    assert reading(H(), OK) == "capability"
+    assert reading(H(H2=True, H3=True), OK) == "persistence"
+
+
+def test_reading_n2_helps_content_unresolved():
     assert reading(H(H1=True), OK) == "N2 helps, content effect unresolved"
+    assert reading(H(H1=True, H3=True), OK) == "N2 helps, content effect unresolved"
+
+
+def test_reading_recovers_without_gain():
+    assert reading(H(H3=True), OK) == "N2 recovers turns without a task-success gain"
+    assert reading(H(H3=True, H4=True), OK) == "N2 recovers turns without a task-success gain"   # H3 outranks H4
+
+
+def test_reading_content_contrast_only():
+    assert reading(H(H4=True), OK) == "content contrast only: N2 beats N1 but neither beats no nudge"
+
+
+def test_reading_capability_only_when_none_of_h1_h2_h3_holds():
+    assert reading(H(), OK) == "capability"
+    assert reading(H(), G(G1_N1=False, G2_N2=False)) == "capability"   # no claim, so no guardrail matters
+    assert reading(H(), {g: None for g in GUARDS}) == "capability"
+
+
+def test_reading_h2_and_h4_without_h1_has_no_registered_reading():
+    # R2's precedence covers every other combination; this one is reported as unclassified, not forced
+    for h3 in (False, True):
+        assert reading(H(H2=True, H4=True, H3=h3), OK) == "no registered reading: H2 and H4 hold, H1 does not"
 
 
 def test_reading_guardrail_failure_on_claimed_arm():
-    assert reading(H(H1=True, H4=True), {"N1": True, "N2": False}) == "guardrail failed — gain not clean"
-    assert reading(H(H2=True), {"N1": False, "N2": True}) == "guardrail failed — gain not clean"
-    assert reading(H(H1=True, H4=True), {"N1": False, "N2": True}) == "diagnosis"   # no claim rests on N1
-    assert reading(H(), {"N1": False, "N2": False}) == "capability"
+    assert reading(H(H1=True, H4=True), G(G1_N2=False)) == GF
+    assert reading(H(H2=True), G(G2_N1=False)) == GF
+    assert reading(H(H3=True), G(G2_N2=False)) == GF
+    assert reading(H(H4=True), G(G1_N2=False)) == GF
+    assert reading(H(H1=True, H4=True), G(G1_N1=False)) == "diagnosis"   # no claim rests on N1
+
+
+def test_reading_incomplete_untested_hypothesis_beats_everything():
+    h = {**H(H1=True, H4=True), "H2": None}
+    assert reading(h, OK) == "incomplete: H2 not tested"
+    assert reading(h, G(G1_N2=False)) == "incomplete: H2 not tested"   # outranks a failed guardrail
+    assert reading({**H(), "H2": None, "H4": None}, OK) == "incomplete: H2, H4 not tested"
+    assert reading({"H1": False, "H2": False, "H3": False}, OK) == "incomplete: H4 not tested"   # absent = untested
+
+
+def test_reading_incomplete_untested_guardrail_on_claimed_arm():
+    assert reading(H(H2=True), {**OK, "G2 N1": None}) == "incomplete: G2 N1 not tested"   # not "guardrail failed"
+    assert reading(H(H1=True, H4=True), {"G1 N1": None, "G2 N1": None}) == "incomplete: G1 N2, G2 N2 not tested"
+    assert reading(H(H1=True, H4=True), {**OK, "G1 N1": None}) == "diagnosis"   # untested, but nothing rests on N1
+    assert reading({**H(H2=True), "H4": None}, {**OK, "G1 N1": None}) == "incomplete: H4, G1 N1 not tested"
 
 
 def test_load_raises_on_duplicate(tmp_path):

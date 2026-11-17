@@ -173,19 +173,34 @@ def g2(arm_recs, n0_recs, families):
     return float(_ratio(np.array(sa), np.array(sz))), _pct95(_ratio(ba, bz))
 
 
-def reading(holds, guard_ok):
-    """spec 5.6. A claim is made about N2 if H1, H3 or H4 holds, about N1 if H2 holds; a failed or untested
-    guardrail on a claimed arm overrides every other reading"""
-    claimed = ({"N2"} if holds["H1"] or holds["H3"] or holds["H4"] else set()) | ({"N1"} if holds["H2"] else set())
-    if any(not guard_ok.get(a, False) for a in claimed):
+def reading(holds, guards):
+    """spec 5.6 with the controller's ruling R2. holds: {"H1".."H4": True | False | None (not tested)};
+    guards: {"G1 N1", "G2 N1", "G1 N2", "G2 N2": True | False | None (not tested)}; an absent key is not tested.
+    A claim is made about N2 if H1, H3 or H4 holds, about N1 if H2 holds. Precedence: incomplete > guardrail
+    failed > diagnosis > persistence > N2 helps, content unresolved > recovers without gain > content contrast
+    only > capability."""
+    h = {name: holds.get(name) for name, *_ in HYPS}
+    claimed = ({"N2"} if h["H1"] or h["H3"] or h["H4"] else set()) | ({"N1"} if h["H2"] else set())
+    claim_guards = [f"{g} {arm}" for arm in ("N1", "N2") if arm in claimed for g in ("G1", "G2")]
+    untested = [n for n in h if h[n] is None] + [g for g in claim_guards if guards.get(g) is None]
+    if untested:
+        return f"incomplete: {', '.join(untested)} not tested"
+    if any(guards[g] is False for g in claim_guards):
         return GUARD_FAILED
-    if holds["H1"] and holds["H4"]:
+    H1, H2, H3, H4 = (h[n] for n in ("H1", "H2", "H3", "H4"))
+    if H1 and H4:
         return "diagnosis"
-    if holds["H2"] and not holds["H4"]:
+    if H2 and not H4:
         return "persistence"
-    if not holds["H1"] and not holds["H2"]:
+    if H1 and not H2:
+        return "N2 helps, content effect unresolved"
+    if H3 and not H1 and not H2:
+        return "N2 recovers turns without a task-success gain"
+    if H4 and not H1 and not H2:
+        return "content contrast only: N2 beats N1 but neither beats no nudge"
+    if not (H1 or H2 or H3):
         return "capability"
-    return "N2 helps, content effect unresolved"
+    return "no registered reading: H2 and H4 hold, H1 does not"  # the one combination R2 leaves open
 
 
 def load(runs_dir):
@@ -271,7 +286,7 @@ def report(data, confirmatory_models):
 
     hy = _hyps(data, cm)
     adj = dict(zip(hy, holm([1.0 if p is None else p for p, _ in hy.values()])))
-    holds = {h: hy[h][0] is not None and adj[h] < ALPHA for h in hy}
+    holds = {h: None if hy[h][0] is None else bool(adj[h] < ALPHA) for h in hy}  # None: not tested
     P(f"\nCONFIRMATORY (base tasks, pooled over {', '.join(cm)}; one-sided; Holm over H1-H4)")
     for name, arm, ref, kind in HYPS:
         p, detail = hy[name]
@@ -286,27 +301,32 @@ def report(data, confirmatory_models):
 
     P(f"\nGUARDRAILS (pooled over {', '.join(cm)}; G1 holds if one-sided 95% upper <= {G1_MAX}, "
       f"G2 holds if 95th percentile <= {G2_MAX})")
-    guard_ok, n0 = {}, _arm(data, cm, "N0")
+    guards, n0 = {}, _arm(data, cm, "N0")  # {"G1 N1": True | False | None (not tested)}
     for arm in ("N1", "N2"):
         a = _arm(data, cm, arm)
+        guards[f"G1 {arm}"] = guards[f"G2 {arm}"] = None
         if a is None:
-            guard_ok[arm] = False
             P(f"  G1 {arm}: not tested ({arm} missing)\n  G2 {arm}: not tested ({arm} missing)")
             continue
         rate, up = g1(a, cm)
-        ok1 = up <= G1_MAX  # nan (no stop-correct turns) fails
-        P(f"  G1 {arm} wrongly refused stops: {rate:.3f} of {len(_stop_turns(a, cm))} stop-correct turns, "
-          f"upper {up:.4f} {'HOLDS' if ok1 else 'fails'}")
+        if isnan(up):
+            P(f"  G1 {arm}: not tested (no stop-correct turns)")
+        else:
+            guards[f"G1 {arm}"] = up <= G1_MAX
+            P(f"  G1 {arm} wrongly refused stops: {rate:.3f} of {len(_stop_turns(a, cm))} stop-correct turns, "
+              f"upper {up:.4f} {'HOLDS' if guards[f'G1 {arm}'] else 'fails'}")
+        if n0 is None:
+            P(f"  G2 {arm}: not tested (N0 missing)")
+            continue
         try:
-            ratio, up2 = g2(a, n0, cm) if n0 else (nan, nan)
-            ok2 = up2 <= G2_MAX
-            P(f"  G2 {arm} wrong actions/task vs N0: ratio {ratio:.3f}, upper {up2:.3f} {'HOLDS' if ok2 else 'fails'}"
-              + ("" if n0 else " (N0 missing: not tested)"))
+            ratio, up2 = g2(a, n0, cm)
         except ValueError as e:
-            ok2 = False
             P(f"  G2 {arm}: not tested: {e}")
-        guard_ok[arm] = ok1 and ok2
-    P(f"\nREADING: {reading(holds, guard_ok)}")
+            continue
+        guards[f"G2 {arm}"] = up2 <= G2_MAX
+        P(f"  G2 {arm} wrong actions/task vs N0: ratio {ratio:.3f}, upper {up2:.3f} "
+          f"{'HOLDS' if guards[f'G2 {arm}'] else 'fails'}")
+    P(f"\nREADING: {reading(holds, guards)}")
 
     P("\nSECONDARY: per confirmatory family and exploratory models (raw one-sided p, no multiplicity correction)")
     for m in cm + sorted(x for x in data if x not in cm):
