@@ -5,6 +5,7 @@ Study 3's `bfcl_env.load_tasks` does) and `set` (the set name).
 """
 import json
 import os
+import random
 import re
 
 import bfcl_env
@@ -12,6 +13,8 @@ import bfcl_env
 SETS_DIR = os.path.join(bfcl_env.DATA, "sets")
 MISS_SETS = ("miss_func", "miss_param")
 SET_NAMES = ("base",) + MISS_SETS
+MISS_SAMPLE = None  # None: full miss sets (150 each); an int: tasks kept per miss set (spec 5.4, owner's call)
+MISS_SAMPLE_SEED = 20262
 
 
 def _rows(path):
@@ -43,8 +46,18 @@ def base_id(task):
 
 
 def confirmatory_tasks():
+    """base, then each miss set, restricted to the confirmatory scenarios. With MISS_SAMPLE an int, each miss set
+    is cut to MISS_SAMPLE tasks: random.Random(MISS_SAMPLE_SEED).sample over the eligible tasks sorted by id,
+    re-sorted by id (a fresh generator per set)."""
     keep = set(bfcl_env.confirmatory_ids())
-    return [t for name in SET_NAMES for t in load_set(name) if base_id(t) in keep]
+    out = []
+    for name in SET_NAMES:
+        ts = [t for t in load_set(name) if base_id(t) in keep]
+        if name in MISS_SETS and MISS_SAMPLE is not None:
+            ts = sorted(random.Random(MISS_SAMPLE_SEED).sample(sorted(ts, key=lambda t: t["id"]), MISS_SAMPLE),
+                        key=lambda t: t["id"])
+        out += ts
+    return out
 
 
 def spike_tasks():

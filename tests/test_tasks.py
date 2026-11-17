@@ -1,5 +1,7 @@
+import hashlib
 import json
 import os
+import random
 
 import bfcl_env
 import tasks
@@ -18,6 +20,35 @@ def test_counts():
     for name in ("base", "miss_func", "miss_param"):
         assert sum(1 for t in conf if t["set"] == name) == 150
     assert len(tasks.spike_tasks()) == 50
+
+
+def test_miss_sample_none_keeps_full_sets():
+    assert tasks.MISS_SAMPLE is None   # the owner sets it at the checkpoint, not in code review
+    conf = tasks.confirmatory_tasks()
+    assert len(conf) == 450
+    for name in ("miss_func", "miss_param"):
+        assert sum(len(tasks.stop_correct_turns(t)) for t in conf if t["set"] == name) == 153
+
+
+def _expected_sample(name, k):
+    keep = set(bfcl_env.confirmatory_ids())
+    eligible = sorted((t["id"] for t in tasks.load_set(name) if tasks.base_id(t) in keep))
+    return sorted(random.Random(20262).sample(eligible, k))
+
+
+def test_miss_sample_100_is_seeded_sorted_and_repeatable(monkeypatch):
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", 100)
+    conf = tasks.confirmatory_tasks()
+    assert len(conf) == 350
+    assert [t["id"] for t in conf if t["set"] == "base"] == [t["id"] for t in tasks.load_set("base")
+                                                              if t["id"] in set(bfcl_env.confirmatory_ids())]
+    pinned = {"miss_func": "1bf7ee9d4187bdc4", "miss_param": "53fdcfd8a9e594b3"}  # sha256 of the id list, truncated
+    for name in ("miss_func", "miss_param"):
+        ids = [t["id"] for t in conf if t["set"] == name]
+        assert ids == _expected_sample(name, 100)
+        assert ids == sorted(ids) and len(set(ids)) == 100
+        assert hashlib.sha256(",".join(ids).encode()).hexdigest()[:16] == pinned[name]
+    assert [t["id"] for t in tasks.confirmatory_tasks()] == [t["id"] for t in conf]
 
 
 def test_no_spike_scenarios_in_confirmatory():

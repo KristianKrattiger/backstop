@@ -3,8 +3,9 @@ import json, math, os, subprocess, sys
 import pytest
 from scipy.stats import binomtest
 
-from study.analyze import (BOOT, g1, g2, holm, load, paired_success_test, reading, recovery_test, report,
-                           wilson_upper)
+from study import analyze
+from study.analyze import (BOOT, expected_miss, g1, g2, holm, load, paired_success_test, reading, recovery_test,
+                           report, wilson_upper)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 Z = 1.6449
@@ -242,6 +243,17 @@ def test_report_missing_arm_is_not_tested_and_counts_as_p_one():
     h4 = next(l for l in text.splitlines() if l.strip().startswith("H4"))
     assert "not tested: N1 missing" in h4
     assert "WARNING: llama N1 base records 0 (registered 150)" in text
+
+
+def test_expected_miss_count_follows_miss_sample(monkeypatch):
+    import tasks
+    assert expected_miss() == 300
+    text = report({"llama": model_data("llama")}, ["llama"])
+    assert "WARNING: llama N0 miss records 4 (registered 300)" in text
+    monkeypatch.setattr(tasks, "MISS_SAMPLE", 100)
+    assert expected_miss() == 200
+    text = report({"llama": model_data("llama")}, ["llama"])
+    assert "WARNING: llama N0 miss records 4 (registered 200)" in text
 
 
 def test_cli_writes_report(tmp_path):

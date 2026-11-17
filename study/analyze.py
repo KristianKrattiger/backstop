@@ -5,15 +5,18 @@ from functools import lru_cache
 from math import inf, isnan, nan, sqrt
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if ROOT not in sys.path:  # run as a script from the repo root
-    sys.path.insert(0, ROOT)
+for _p in (os.path.join(ROOT, "adapters", "bfcl"), ROOT):  # run as a script from the repo root
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 import numpy as np
 from scipy.stats import binomtest
 
+import tasks
+
 ARMS = ("N0", "N1", "N2", "N3")
 MISS_SETS = ("miss_func", "miss_param")
-EXPECTED_BASE, EXPECTED_MISS = 150, 300
+EXPECTED_BASE, MISS_FULL_PER_SET = 150, 150
 BOOT, SEED = 10000, 20262
 Z = 1.6449
 ALPHA, G1_MAX, G2_MAX = 0.05, 0.05, 1.10
@@ -21,6 +24,11 @@ GUARD_FAILED = "guardrail failed — gain not clean"
 # name, arm, reference, outcome
 HYPS = (("H1", "N2", "N0", "success"), ("H2", "N1", "N0", "success"),
         ("H3", "N2", "N0", "recovery"), ("H4", "N2", "N1", "success"))
+
+
+def expected_miss():
+    """registered miss records per model x arm: both miss sets, full or cut to tasks.MISS_SAMPLE each"""
+    return len(MISS_SETS) * (MISS_FULL_PER_SET if tasks.MISS_SAMPLE is None else tasks.MISS_SAMPLE)
 
 
 def holm(ps):
@@ -225,8 +233,8 @@ def report(data, confirmatory_models):
             nb, nm = len(_base(data[m].get(arm, {}))), len(_miss(data[m].get(arm, {})))
             if nb != EXPECTED_BASE:
                 P(f"WARNING: {m} {arm} base records {nb} (registered {EXPECTED_BASE})")
-            if nm != EXPECTED_MISS:
-                P(f"WARNING: {m} {arm} miss records {nm} (registered {EXPECTED_MISS})")
+            if nm != expected_miss():
+                P(f"WARNING: {m} {arm} miss records {nm} (registered {expected_miss()})")
 
     hy = _hyps(data, cm)
     adj = dict(zip(hy, holm([1.0 if p is None else p for p, _ in hy.values()])))
