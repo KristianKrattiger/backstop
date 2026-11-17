@@ -1,5 +1,10 @@
 Power simulation for H1 (pooled paired test, alpha 0.0125 = Holm's strictest step of four), 2 families x 150 tasks, 5000 sims, seed 20262.
-N0 outcomes resampled from 150 qwen2.5:7b A0 tasks, base rate 0.220.
-Assumption: the arm only turns failing tasks into passes (no arm-induced failures), so discordant pairs come from the effect alone.
-power at effect 0.08: 1.000
-80% power: reached at effect 0.04 (the smallest effect searched), power 0.956
+background pair qwen2.5-7b_A0.jsonl vs qwen2.5-7b_A1.jsonl: b=5 c=5 n=150 d=0.0333
+background pair qwen2.5-7b_A0.jsonl vs qwen2.5-7b_A3.jsonl: b=8 c=9 n=150 d=0.0567
+background pair qwen2.5-14b_A0.jsonl vs qwen2.5-14b_A1.jsonl: b=9 c=4 n=150 d=0.0433
+background pair qwen2.5-14b_A0.jsonl vs qwen2.5-14b_A3.jsonl: b=11 c=15 n=150 d=0.0867
+d used 0.0550 (mean of the 4 pairs' (b + c) / (2n))
+N0 outcomes resampled from 150 tasks of qwen2.5-7b_A0.jsonl, base rate 0.220.
+Assumptions: tasks independent; both families share the base outcome distribution; under the arm a passing task fails with probability d / base rate and a failing task passes with probability (d + effect) / (1 - base rate), so mean success rises by the effect and about d * n tasks per side disagree at effect 0.
+power at effect 0.08: 0.815
+80% power: reached at effect 0.08, power 0.815
