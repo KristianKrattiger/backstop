@@ -60,7 +60,7 @@ def test_stop_rule_fires_at_009_not_at_010(tmp_path):
     assert STOP_THRESHOLD == 0.10
     assert "SPIKE STOP RULE: TRIGGERED" in run(9, 100)
     text = run(10, 100)
-    assert "SPIKE STOP RULE: not triggered" in text and "TRIGGERED\n" not in text
+    assert "SPIKE STOP RULE: not triggered" in text and "SPIKE STOP RULE: TRIGGERED" not in text
 
 
 def test_n2_identified_by_arm_not_filename_and_rule_only_with_n2(tmp_path, capsys):
