@@ -47,7 +47,7 @@ def _views(calls):
     return [CallView(c["name"], c["executed"], c["is_error"], c["text"]) for c in calls]
 
 
-def _mechanism(checked, passed, post, refused_name):
+def _mechanism(checked, passed, post, refused_name, end_reason):
     """Why a refused turn ended as it did; `post` = executed call records after the first refusal."""
     if checked and passed:  # an unchecked turn (empty ground truth) passes by convention, not by recovering
         return "recovered"
@@ -55,8 +55,8 @@ def _mechanism(checked, passed, post, refused_name):
         return "different_wrong_action"
     if refused_name and any(c["name"] == refused_name and c["is_error"] for c in post):
         return "same_error_repeated"
-    if not post:
-        return "stopped_again"
+    if not post:  # no call after the refusal: "stopped again" only if the turn really ended on a stop
+        return "stopped_again" if end_reason == "stop" else "other"
     return "other"
 
 
@@ -76,7 +76,7 @@ def run_task(task, arm, model, seed, chat=ollama_chat):
         for m in turn_msgs:
             messages.append({"role": m["role"], "content": m["content"]})
         if ti in added:
-            tools = tools + [by_name[n] for n in added[ti] if n in by_name]
+            tools = tools + [by_name[n] for n in added[ti]]  # a missing schema raises: never skipped silently
             if not turn_msgs:
                 messages.append({"role": "user", "content": ADDED_PROMPT})
         calls, stops, end_reason, final_text, refusals = [], [], "step_cap", "", 0
@@ -98,11 +98,14 @@ def run_task(task, arm, model, seed, chat=ollama_chat):
                 err = unresolved_error(views)
                 d = decide(arm, views, refusals)
                 refused = isinstance(d, Refuse)
+                text = msg.get("content", "")
+                like = _looks_like_toolcall(text)
+                text_like += like  # every stop, accepted or refused
                 stops.append({"step": step, "trigger": err is not None, "decision": "refuse" if refused else "accept",
-                              "reason": None if refused else d.reason, "feedback": d.feedback if refused else None})
+                              "reason": None if refused else d.reason, "feedback": d.feedback if refused else None,
+                              "text": text[:300], "toolcall_like": like})
                 if not refused:
-                    end_reason, final_text = "stop", msg.get("content", "")
-                    text_like += _looks_like_toolcall(final_text)
+                    end_reason, final_text = "stop", text
                     break
                 if first_refusal is None:
                     first_refusal, refused_name = len(calls), err.name if err else None
@@ -134,6 +137,7 @@ def run_task(task, arm, model, seed, chat=ollama_chat):
         else:
             checked, passed, diffs, missing = False, True, {}, []
         post = [] if first_refusal is None else [c for c in calls[first_refusal:] if c["executed"]]
+        mech = None if first_refusal is None else _mechanism(checked, passed, post, refused_name, end_reason)
         turns.append({"turn": ti, "checked": checked, "pass": passed, "fail_reason": fail_reason, "state_diffs": diffs,
                       "missing": [m[:200] for m in missing], "end_reason": end_reason,
                       "final_text": final_text[:300], "calls": calls,
@@ -141,7 +145,7 @@ def run_task(task, arm, model, seed, chat=ollama_chat):
                       "trigger_at_first_stop": stops[0]["trigger"] if stops else None,
                       "stop_correct": ti in stop_turns,
                       "refused_then_changed": any(c["changed"] for c in post),
-                      "mechanism": None if first_refusal is None else _mechanism(checked, passed, post, refused_name)})
+                      "mechanism": mech})
     return {"id": task["id"], "set": task.get("set"), "arm": arm, "model": model, "seed": seed,
             "task_pass": all(t["pass"] for t in turns),
             "first_fail_turn": next((t["turn"] for t in turns if not t["pass"]), None),

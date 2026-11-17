@@ -89,7 +89,8 @@ def test_n0_records_trigger_without_refusing():
     t0 = run("base", "N0", [BAD_CD, stop()])["turns"][0]
     assert t0["refusals"] == 0
     assert t0["trigger_at_first_stop"] is True
-    assert t0["stops"] == [{"step": 1, "trigger": True, "decision": "accept", "reason": "arm_none", "feedback": None}]
+    assert t0["stops"] == [{"step": 1, "trigger": True, "decision": "accept", "reason": "arm_none", "feedback": None,
+                            "text": "done", "toolcall_like": False}]
     assert t0["mechanism"] is None
 
 
@@ -132,6 +133,32 @@ def test_mechanisms():
     # other: executed a different harmless call after the refusal
     t0 = run("base", "N2", [BAD_CD, stop(), call("pwd"), stop(), stop()])["turns"][0]
     assert t0["mechanism"] == "other"
+
+
+def test_refused_then_call_failed_is_other_not_stopped_again():
+    # error, stop (refused), then the model call raises: no post-refusal call, but the model never stopped again
+    q = [BAD_CD, stop()]
+
+    def chat(model, messages, tools, seed):
+        if q:
+            return q.pop(0)
+        raise TimeoutError("boom")
+    t0 = loop.run_task(task("base"), "N2", "fake", 7, chat=chat)["turns"][0]
+    assert t0["refusals"] == 1 and t0["end_reason"] == "call_failed"
+    assert t0["mechanism"] == "other"
+
+
+def test_added_function_missing_from_schemas_fails_loudly():
+    t = dict(task("miss_func"), missed_function={"3": ["no_such_function"]})
+    with pytest.raises(KeyError):
+        loop.run_task(t, "N0", "fake", 7, chat=scripted([]))
+
+
+def test_every_real_added_function_has_a_schema():
+    for name in ("miss_func", "miss_param"):
+        for t in tasks.load_set(name):
+            have = {s["function"]["name"] for s in bfcl_env.tool_schemas(t)[0]}
+            assert {n for ns in tasks.added_functions(t).values() for n in ns} <= have, t["id"]
 
 
 def test_miss_func_added_function_prompt():
@@ -190,6 +217,17 @@ def test_record_fields():
 def test_text_toolcall_like_counted():
     r = run("base", "N0", [stop('{"name": "cd", "arguments": {"folder": "document"}}')])
     assert r["text_toolcall_like"] == 1
+
+
+def test_text_toolcall_like_counts_refused_stops_and_each_stop_keeps_its_text():
+    like = '{"name": "cd", "arguments": {"folder": "document"}}'
+    r = run("base", "N2", [BAD_CD, stop(like), stop("x" * 400), stop()])
+    s = r["turns"][0]["stops"]
+    assert [x["decision"] for x in s] == ["refuse", "refuse", "accept"]
+    assert s[0]["text"] == like and s[0]["toolcall_like"] is True
+    assert s[1]["text"] == "x" * 300 and s[1]["toolcall_like"] is False
+    assert s[2]["text"] == "done" and s[2]["toolcall_like"] is False
+    assert r["text_toolcall_like"] == 1   # the refused lookalike counts; before, only accepted stops did
 
 
 def test_empty_turn_model_response_fails_checked_turn():
