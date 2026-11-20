@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 tools/.state/
 stage2/.state/
+probe/.state/
