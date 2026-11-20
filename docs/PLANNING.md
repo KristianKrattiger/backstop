@@ -99,6 +99,11 @@ Considered and dropped:
 | 2026-11-17 | Recovery (B) primary = clean history; all trigger turns secondary | owner (confirmed designer's ruling) |
 | 2026-11-17 | Smoke test: only llama3.1:8b passed of six candidates (mistral:7b, granite3.3:8b, command-r7b, granite3.1-dense:8b, glm4:9b failed). `study/analysis/smoke_report.txt` | designer |
 | 2026-11-17 | qwen2.5:7b promoted to confirmatory beside llama3.1:8b (no second 7 to 9B family passed; llama alone would have power 0.45 at +8). In-sample trigger design on qwen is disclosed in the registration | owner (chose "try more, then qwen") |
+| 2026-11-17 | Full miss sets (150 each, 153 stop-correct turns per set), superseding the 100-per-set sample: two models fit the budget | owner |
+| 2026-11-17 | Registered: `study/PREREG.md`, commit e354615 | owner ("go") |
+| 2026-11-19 | Confirmatory runs complete (3,600 task runs); run files committed before analysis (4e10776) | designer |
+| 2026-11-19 | Result: reading "guardrail failed — gain not clean". H3 (targeted nudge raises recovery) holds; H1, H2, H4 fail; N2 fails both guardrails. `study/RESULTS.md` | registered analysis |
+| open | Whether the conditional 14B stage runs, and in what form | owner |
 
 ## Seam in the existing harness (2026-11-17)
 

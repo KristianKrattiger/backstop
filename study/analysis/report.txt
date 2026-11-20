@@ -1,0 +1,46 @@
+BACKSTOP REPORT. Confirmatory: H1-H4 pooled over llama3.1:8b, qwen2.5:7b (Holm, alpha 0.05), guardrails G1/G2 for N1 and N2, and the reading. Everything else is secondary or descriptive.
+
+CONFIRMATORY (base tasks, pooled over llama3.1:8b, qwen2.5:7b; one-sided; Holm over H1-H4)
+  H1 N2 > N0 on task success: p=0.0262 (Holm 0.0787) fails | success N2 0.160 vs N0 0.127, b=6 c=16
+  H2 N1 > N0 on task success: p=0.0898 (Holm 0.1796) fails | success N1 0.147 vs N0 0.127, b=4 c=10
+  H3 N2 > N0 on recovery: p=0.0004 (Holm 0.0016) HOLDS | recovery, clean history: N2 0.143 vs N0 0.039 (triggered turns passing)
+  H4 N2 > N1 on task success: p=0.2517 (Holm 0.2517) fails | success N2 0.160 vs N1 0.147, b=8 c=12
+  Recovery (B) by arm, triggered turns passing; H3 uses the primary definition. Clean history: no earlier checked turn in the task failed.
+    B N0: clean history (primary) 7/181 = 0.039, all trigger turns (secondary) 8/425 = 0.019
+    B N1: clean history (primary) 19/182 = 0.104, all trigger turns (secondary) 23/407 = 0.057
+    B N2: clean history (primary) 26/182 = 0.143, all trigger turns (secondary) 31/377 = 0.082
+    B N3: clean history (primary) 19/178 = 0.107, all trigger turns (secondary) 22/408 = 0.054
+
+GUARDRAILS (pooled over llama3.1:8b, qwen2.5:7b; G1 holds if one-sided 95% upper <= 0.05, G2 holds if 95th percentile <= 1.1)
+  G1 N1 wrongly refused stops: 0.041 of 612 stop-correct turns, upper 0.0562 fails
+  G2 N1 wrong actions/task vs N0: ratio 1.282, upper 1.556 fails
+  G1 N2 wrongly refused stops: 0.116 of 612 stop-correct turns, upper 0.1390 fails
+  G2 N2 wrong actions/task vs N0: ratio 1.436, upper 1.744 fails
+
+READING: guardrail failed — gain not clean
+
+SECONDARY: per confirmatory family and exploratory models (raw one-sided p, no multiplicity correction)
+  llama3.1:8b:
+    H1: p=0.0625 | success N2 0.060 vs N0 0.033, b=0 c=4
+    H2: p=1.0000 | success N1 0.033 vs N0 0.033, b=0 c=0
+    H3: p=0.0009 | recovery, clean history: N2 0.092 vs N0 0.009 (triggered turns passing)
+    H4: p=0.0625 | success N2 0.060 vs N1 0.033, b=0 c=4
+  qwen2.5:7b:
+    H1: p=0.1189 | success N2 0.260 vs N0 0.220, b=6 c=12
+    H2: p=0.0898 | success N1 0.260 vs N0 0.220, b=4 c=10
+    H3: p=0.0142 | recovery, clean history: N2 0.219 vs N0 0.080 (triggered turns passing)
+    H4: p=0.5982 | success N2 0.260 vs N1 0.260, b=8 c=8
+
+DESCRIPTIVE (N3 enters no hypothesis; mechanism counts over nudged turns, all sets)
+  llama3.1:8b:
+    N3: success 0.053, G1 stress 0.000 (upper 0.0088); vs N1 b=0 c=3 p=0.1250; vs N0 b=0 c=3 p=0.1250
+    N0: base 150, miss 300, success 0.033, wrong actions/task 0.227, recovery clean history (primary) 1/106 = 0.009, all trigger turns (secondary) 1/279 = 0.004, model calls/task 9.00, refusals/turn 0.000, steps/turn 2.07, call_failed turns 0, near-context steps 0, text tool-call lookalikes 396, stop-correct turns with a state-changing call 48/306, refused-then-changed among refused stop-correct turns 0/0 = n/a, mechanisms {}
+    N1: base 150, miss 300, success 0.033, wrong actions/task 0.253, recovery clean history (primary) 3/108 = 0.028, all trigger turns (secondary) 3/271 = 0.011, model calls/task 17.38, refusals/turn 0.968, steps/turn 4.00, call_failed turns 1, near-context steps 0, text tool-call lookalikes 1114, stop-correct turns with a state-changing call 47/306, refused-then-changed among refused stop-correct turns 0/177 = 0.000, mechanisms {"different_wrong_action": 3, "other": 787, "recovered": 11, "same_error_repeated": 58, "stopped_again": 94}
+    N2: base 150, miss 300, success 0.060, wrong actions/task 0.480, recovery clean history (primary) 10/109 = 0.092, all trigger turns (secondary) 13/251 = 0.052, model calls/task 16.72, refusals/turn 0.886, steps/turn 3.85, call_failed turns 0, near-context steps 0, text tool-call lookalikes 1657, stop-correct turns with a state-changing call 97/306, refused-then-changed among refused stop-correct turns 50/176 = 0.284, mechanisms {"different_wrong_action": 175, "other": 422, "recovered": 28, "same_error_repeated": 235, "stopped_again": 55}
+    N3: base 150, miss 300, success 0.053, wrong actions/task 0.233, recovery clean history (primary) 3/105 = 0.029, all trigger turns (secondary) 3/276 = 0.011, model calls/task 25.79, refusals/turn 1.987, steps/turn 5.94, call_failed turns 1, near-context steps 0, text tool-call lookalikes 1710, stop-correct turns with a state-changing call 46/306, refused-then-changed among refused stop-correct turns 0/304 = 0.000, mechanisms {"different_wrong_action": 4, "other": 1395, "recovered": 320, "same_error_repeated": 49, "stopped_again": 173}
+  qwen2.5:7b:
+    N3: success 0.240, G1 stress 0.124 (upper 0.1585); vs N1 b=11 c=8 p=0.8204; vs N0 b=8 c=11 p=0.3238
+    N0: base 150, miss 300, success 0.220, wrong actions/task 0.767, recovery clean history (primary) 6/75 = 0.080, all trigger turns (secondary) 7/146 = 0.048, model calls/task 11.84, refusals/turn 0.000, steps/turn 2.73, call_failed turns 0, near-context steps 3, text tool-call lookalikes 3, stop-correct turns with a state-changing call 109/306, refused-then-changed among refused stop-correct turns 0/0 = n/a, mechanisms {}
+    N1: base 150, miss 300, success 0.260, wrong actions/task 1.020, recovery clean history (primary) 16/74 = 0.216, all trigger turns (secondary) 20/136 = 0.147, model calls/task 15.45, refusals/turn 0.467, steps/turn 3.56, call_failed turns 2, near-context steps 28, text tool-call lookalikes 10, stop-correct turns with a state-changing call 125/306, refused-then-changed among refused stop-correct turns 25/117 = 0.214, mechanisms {"different_wrong_action": 66, "other": 90, "recovered": 51, "same_error_repeated": 83, "stopped_again": 200}
+    N2: base 150, miss 300, success 0.260, wrong actions/task 0.947, recovery clean history (primary) 16/73 = 0.219, all trigger turns (secondary) 18/126 = 0.143, model calls/task 14.90, refusals/turn 0.464, steps/turn 3.43, call_failed turns 1, near-context steps 9, text tool-call lookalikes 63, stop-correct turns with a state-changing call 118/306, refused-then-changed among refused stop-correct turns 21/121 = 0.174, mechanisms {"different_wrong_action": 58, "other": 73, "recovered": 37, "same_error_repeated": 50, "stopped_again": 259}
+    N3: base 150, miss 300, success 0.240, wrong actions/task 0.993, recovery clean history (primary) 16/73 = 0.219, all trigger turns (secondary) 19/132 = 0.144, model calls/task 22.32, refusals/turn 1.978, steps/turn 5.14, call_failed turns 1, near-context steps 44, text tool-call lookalikes 12, stop-correct turns with a state-changing call 133/306, refused-then-changed among refused stop-correct turns 38/304 = 0.125, mechanisms {"different_wrong_action": 90, "other": 175, "recovered": 603, "same_error_repeated": 68, "stopped_again": 1003}
