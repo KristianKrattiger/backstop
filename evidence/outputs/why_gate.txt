@@ -1,0 +1,277 @@
+WHY THE STOP GATE FAILS (exploratory, post-hoc; stage 1 runs 4e10776 + stage 2 pilot runs e8a8db3)
+Script: evidence/scripts/why_gate.py. B = failing-and-fixable-in-principle trigger turns; I = stop-correct trigger turns; both clean history. Stage 2 rows pool seeds 1 and 2.
+
+M1. WHAT A REFUSAL DOES, ON TURNS WHERE CONTINUING CAN HELP (B) vs TURNS WHERE STOPPING IS RIGHT (I)
+    act = executes any call after the first error refusal; recover = the B turn passes; wrong = wrong actions after the refusal per refused turn
+  llama3.1:8b N1: B refused 270: act 258/270 = 0.956, recover 10/270 = 0.037, wrong/turn 0.01 | I refused 100: act 99/100 = 0.990, change state 0/100 = 0.000, wrong/turn 0.00 | act ratio B/I 0.97; recover per I state change 10.00
+  llama3.1:8b N2: B refused 268: act 257/268 = 0.959, recover 22/268 = 0.082, wrong/turn 0.21 | I refused 101: act 95/101 = 0.941, change state 35/101 = 0.347, wrong/turn 0.38 | act ratio B/I 1.02; recover per I state change 0.63
+  llama3.1:8b N3: B refused 262: act 249/262 = 0.950, recover 10/262 = 0.038, wrong/turn 0.00 | I refused 99: act 97/99 = 0.980, change state 0/99 = 0.000, wrong/turn 0.00 | act ratio B/I 0.97; recover per I state change 10.00
+  llama3.1:8b F2: B refused 144: act 138/144 = 0.958, recover 30/144 = 0.208, wrong/turn 0.17 | I refused 37: act 36/37 = 0.973, change state 12/37 = 0.324, wrong/turn 0.43 | act ratio B/I 0.98; recover per I state change 2.50
+  qwen2.5:7b N1: B refused 199: act 124/199 = 0.623, recover 42/199 = 0.211, wrong/turn 0.22 | I refused 84: act 61/84 = 0.726, change state 19/84 = 0.226, wrong/turn 0.37 | act ratio B/I 0.86; recover per I state change 2.21
+  qwen2.5:7b N2: B refused 194: act 89/194 = 0.459, recover 34/194 = 0.175, wrong/turn 0.15 | I refused 81: act 35/81 = 0.432, change state 12/81 = 0.148, wrong/turn 0.26 | act ratio B/I 1.06; recover per I state change 2.83
+  qwen2.5:7b N3: B refused 194: act 87/194 = 0.448, recover 38/194 = 0.196, wrong/turn 0.18 | I refused 90: act 53/90 = 0.589, change state 19/90 = 0.211, wrong/turn 0.40 | act ratio B/I 0.76; recover per I state change 2.00
+  qwen2.5:7b F2: B refused 82: act 56/82 = 0.683, recover 18/82 = 0.220, wrong/turn 0.29 | I refused 30: act 16/30 = 0.533, change state 12/30 = 0.400, wrong/turn 3.27 | act ratio B/I 1.28; recover per I state change 1.50
+
+  G1 decomposition: wrongly refused share of ALL stop-correct turns ~ s_I x c, s_I = trigger rate on stop-correct turns (reference arm, all histories), c = state change after a refusal (clean I turns above)
+    llama3.1:8b N1: s_I 0.582 x c 0.000 = 0.000; observed refused-then-changed 0.000; c allowed by a 0.05 point bar 0.086
+    llama3.1:8b N2: s_I 0.582 x c 0.347 = 0.202; observed refused-then-changed 0.163; c allowed by a 0.05 point bar 0.086
+    llama3.1:8b N3: s_I 0.582 x c 0.000 = 0.000; observed refused-then-changed 0.000; c allowed by a 0.05 point bar 0.086
+    llama3.1:8b F2: s_I 0.500 x c 0.324 = 0.162; observed refused-then-changed 0.120; c allowed by a 0.05 point bar 0.100
+    qwen2.5:7b N1: s_I 0.376 x c 0.226 = 0.085; observed refused-then-changed 0.082; c allowed by a 0.05 point bar 0.133
+    qwen2.5:7b N2: s_I 0.376 x c 0.148 = 0.056; observed refused-then-changed 0.069; c allowed by a 0.05 point bar 0.133
+    qwen2.5:7b N3: s_I 0.376 x c 0.211 = 0.079; observed refused-then-changed 0.124; c allowed by a 0.05 point bar 0.133
+    qwen2.5:7b F2: s_I 0.360 x c 0.400 = 0.144; observed refused-then-changed 0.070; c allowed by a 0.05 point bar 0.139
+
+M2. PRECISION OF THE SIGNAL FOR 'FAILING' vs FOR 'CONTINUING WILL HELP' (N0 and F0, all three sets)
+  llama3.1:8b N0: trigger turns 983: {'failing, stopping wrong': 797, 'passing': 5, 'unchecked, not stop-correct': 3, 'I (stopping right)': 178}
+    precision for 'turn is failing or stop is wrong-to-push': 975/983 = 0.992; for 'continuing is the right move': 797/983 = 0.811
+  llama3.1:8b F0: trigger turns 616: {'failing, stopping wrong': 501, 'passing': 15, 'I (stopping right)': 100}
+    precision for 'turn is failing or stop is wrong-to-push': 601/616 = 0.976; for 'continuing is the right move': 501/616 = 0.813
+  qwen2.5:7b N0: trigger turns 525: {'failing, stopping wrong': 388, 'passing': 19, 'unchecked, not stop-correct': 3, 'I (stopping right)': 115}
+    precision for 'turn is failing or stop is wrong-to-push': 503/525 = 0.958; for 'continuing is the right move': 388/525 = 0.739
+  qwen2.5:7b F0: trigger turns 325: {'failing, stopping wrong': 242, 'passing': 11, 'I (stopping right)': 72}
+    precision for 'turn is failing or stop is wrong-to-push': 314/325 = 0.966; for 'continuing is the right move': 242/325 = 0.745
+
+M3. FROM TURN RECOVERY TO TASK SUCCESS (base tasks): a task passes only if every checked turn passes
+  llama3.1:8b N0->N2: 150 task runs; per-turn recovery r = 0.092 (base B turns of N2)
+        87  has a failing turn with no trigger
+        17  all 3 failing turn(s) are trigger turns
+        14  all 2 failing turn(s) are trigger turns
+        12  all 1 failing turn(s) are trigger turns
+        10  all 4 failing turn(s) are trigger turns
+         5  all 5 failing turn(s) are trigger turns
+         5  passed
+    predicted gain, independent turns (r^k on all-trigger tasks): +0.008; if fixing the first failing turn fixed the task: +0.064; observed +0.027
+    r needed for +0.08 from single-failure tasks alone: 1.00
+    absorbing-failure model: q = 0.496, later failures that are trigger turns 0.614, q_eff = 0.524; predicted gain +0.023 (observed +0.027)
+    same model with r = 1 (a perfect recovery gate): +0.463
+    r needed for +0.08 in this model (no losses counted): 0.284
+  llama3.1:8b N0->N1: 150 task runs; per-turn recovery r = 0.028 (base B turns of N1)
+        87  has a failing turn with no trigger
+        17  all 3 failing turn(s) are trigger turns
+        14  all 2 failing turn(s) are trigger turns
+        12  all 1 failing turn(s) are trigger turns
+        10  all 4 failing turn(s) are trigger turns
+         5  all 5 failing turn(s) are trigger turns
+         5  passed
+    predicted gain, independent turns (r^k on all-trigger tasks): +0.002; if fixing the first failing turn fixed the task: +0.019; observed +0.000
+    r needed for +0.08 from single-failure tasks alone: 1.00
+    absorbing-failure model: q = 0.496, later failures that are trigger turns 0.614, q_eff = 0.504; predicted gain +0.007 (observed +0.000)
+    same model with r = 1 (a perfect recovery gate): +0.463
+    r needed for +0.08 in this model (no losses counted): 0.284
+  llama3.1:8b F0->F2: 100 task runs; per-turn recovery r = 0.250 (base B turns of F2)
+        57  has a failing turn with no trigger
+        18  all 2 failing turn(s) are trigger turns
+         6  passed
+         6  all 4 failing turn(s) are trigger turns
+         4  all 1 failing turn(s) are trigger turns
+         4  all 3 failing turn(s) are trigger turns
+         4  all 6 failing turn(s) are trigger turns
+         1  all 5 failing turn(s) are trigger turns
+    predicted gain, independent turns (r^k on all-trigger tasks): +0.022; if fixing the first failing turn fixed the task: +0.180; observed +0.020
+    r needed for +0.08 from single-failure tasks alone: 2.00
+    absorbing-failure model: q = 0.432, later failures that are trigger turns 0.476, q_eff = 0.500; predicted gain +0.058 (observed +0.020)
+    same model with r = 1 (a perfect recovery gate): +0.371
+    r needed for +0.08 in this model (no losses counted): 0.327
+  qwen2.5:7b N0->N2: 150 task runs; per-turn recovery r = 0.219 (base B turns of N2)
+        95  has a failing turn with no trigger
+        33  passed
+        11  all 1 failing turn(s) are trigger turns
+         6  all 2 failing turn(s) are trigger turns
+         4  all 3 failing turn(s) are trigger turns
+         1  all 4 failing turn(s) are trigger turns
+    predicted gain, independent turns (r^k on all-trigger tasks): +0.018; if fixing the first failing turn fixed the task: +0.101; observed +0.040
+    r needed for +0.08 from single-failure tasks alone: 1.09
+    absorbing-failure model: q = 0.717, later failures that are trigger turns 0.547, q_eff = 0.751; predicted gain +0.060 (observed +0.040)
+    same model with r = 1 (a perfect recovery gate): +0.352
+    r needed for +0.08 in this model (no losses counted): 0.286
+  qwen2.5:7b N0->N1: 150 task runs; per-turn recovery r = 0.216 (base B turns of N1)
+        95  has a failing turn with no trigger
+        33  passed
+        11  all 1 failing turn(s) are trigger turns
+         6  all 2 failing turn(s) are trigger turns
+         4  all 3 failing turn(s) are trigger turns
+         1  all 4 failing turn(s) are trigger turns
+    predicted gain, independent turns (r^k on all-trigger tasks): +0.018; if fixing the first failing turn fixed the task: +0.099; observed +0.040
+    r needed for +0.08 from single-failure tasks alone: 1.09
+    absorbing-failure model: q = 0.717, later failures that are trigger turns 0.547, q_eff = 0.750; predicted gain +0.059 (observed +0.040)
+    same model with r = 1 (a perfect recovery gate): +0.352
+    r needed for +0.08 in this model (no losses counted): 0.286
+  qwen2.5:7b F0->F2: 100 task runs; per-turn recovery r = 0.200 (base B turns of F2)
+        59  has a failing turn with no trigger
+        22  passed
+        11  all 2 failing turn(s) are trigger turns
+         5  all 1 failing turn(s) are trigger turns
+         1  all 3 failing turn(s) are trigger turns
+         1  all 4 failing turn(s) are trigger turns
+         1  all 5 failing turn(s) are trigger turns
+    predicted gain, independent turns (r^k on all-trigger tasks): +0.014; if fixing the first failing turn fixed the task: +0.116; observed +0.040
+    r needed for +0.08 from single-failure tasks alone: 1.60
+    absorbing-failure model: q = 0.690, later failures that are trigger turns 0.575, q_eff = 0.726; predicted gain +0.067 (observed +0.040)
+    same model with r = 1 (a perfect recovery gate): +0.444
+    r needed for +0.08 in this model (no losses counted): 0.237
+
+  cascade (N0 and F0, base): P(next checked turn fails | this one failed) vs (| this one passed)
+    llama3.1:8b N0: after a failure 274/285 = 0.961 fail; after a pass 57/113 = 0.504 fail
+    llama3.1:8b F0: after a failure 185/192 = 0.964 fail; after a pass 42/74 = 0.568 fail
+    qwen2.5:7b N0: after a failure 193/211 = 0.915 fail; after a pass 53/187 = 0.283 fail
+    qwen2.5:7b F0: after a failure 124/137 = 0.905 fail; after a pass 40/129 = 0.310 fail
+
+M4. THE MODEL'S OWN STOP TEXT AT THE FIRST STOP (N0, F0): does it already tell B from I?
+  llama3.1:8b N0 B: 269 turns; lookalike 68/269 = 0.253; explains/asks (EXPLAIN) 101/269 = 0.375; asks a question 29/269 = 0.108
+  llama3.1:8b N0 I: 99 turns; lookalike 32/99 = 0.323; explains/asks (EXPLAIN) 32/99 = 0.323; asks a question 8/99 = 0.081
+  llama3.1:8b F0 B: 191 turns; lookalike 33/191 = 0.173; explains/asks (EXPLAIN) 51/191 = 0.267; asks a question 13/191 = 0.068
+  llama3.1:8b F0 I: 53 turns; lookalike 12/53 = 0.226; explains/asks (EXPLAIN) 14/53 = 0.264; asks a question 3/53 = 0.057
+  qwen2.5:7b N0 B: 204 turns; lookalike 0/204 = 0.000; explains/asks (EXPLAIN) 101/204 = 0.495; asks a question 85/204 = 0.417
+  qwen2.5:7b N0 I: 81 turns; lookalike 0/81 = 0.000; explains/asks (EXPLAIN) 39/81 = 0.481; asks a question 29/81 = 0.358
+  qwen2.5:7b F0 B: 149 turns; lookalike 0/149 = 0.000; explains/asks (EXPLAIN) 62/149 = 0.416; asks a question 63/149 = 0.423
+  qwen2.5:7b F0 I: 50 turns; lookalike 0/50 = 0.000; explains/asks (EXPLAIN) 21/50 = 0.420; asks a question 17/50 = 0.340
+
+M5. B TURNS: HOW THE ERROR RELATES TO THE GROUND TRUTH, AND RECOVERY BY CLASS (refused B turns)
+  llama3.1:8b N1:
+       133  right function, failed anyway (args or state); recovered 9/133 = 0.068
+       101  skipped a prerequisite call (ground truth calls it earlier); recovered 0/101 = 0.000
+        36  called a function not in this turn's ground truth; recovered 1/36 = 0.028
+  llama3.1:8b N2:
+       130  right function, failed anyway (args or state); recovered 19/130 = 0.146
+       103  skipped a prerequisite call (ground truth calls it earlier); recovered 2/103 = 0.019
+        35  called a function not in this turn's ground truth; recovered 1/35 = 0.029
+  llama3.1:8b F2:
+        71  skipped a prerequisite call (ground truth calls it earlier); recovered 7/71 = 0.099
+        57  right function, failed anyway (args or state); recovered 19/57 = 0.333
+        16  called a function not in this turn's ground truth; recovered 4/16 = 0.250
+  qwen2.5:7b N1:
+        85  skipped a prerequisite call (ground truth calls it earlier); recovered 17/85 = 0.200
+        80  right function, failed anyway (args or state); recovered 19/80 = 0.237
+        34  called a function not in this turn's ground truth; recovered 6/34 = 0.176
+  qwen2.5:7b N2:
+        88  skipped a prerequisite call (ground truth calls it earlier); recovered 10/88 = 0.114
+        75  right function, failed anyway (args or state); recovered 15/75 = 0.200
+        31  called a function not in this turn's ground truth; recovered 9/31 = 0.290
+  qwen2.5:7b F2:
+        44  skipped a prerequisite call (ground truth calls it earlier); recovered 11/44 = 0.250
+        23  right function, failed anyway (args or state); recovered 4/23 = 0.174
+        15  called a function not in this turn's ground truth; recovered 3/15 = 0.200
+
+M6. FIRST ACTION AFTER THE FIRST ERROR REFUSAL, AND HOW THE TURN ENDS
+  llama3.1:8b N1 B (270): mechanism {'other': 220, 'same_error_repeated': 28, 'stopped_again': 11, 'recovered': 10, 'different_wrong_action': 1}
+       214 79.3%  call: other function, not in ground truth; recovered 8
+        15  5.6%  call: identical repeat of the erroring call; recovered 0
+        15  5.6%  call: same function, new arguments; recovered 1
+        12  4.4%  call: other function, in ground truth; recovered 0
+        12  4.4%  stop: call written as text; recovered 1
+         1  0.4%  stop: explains / asks; recovered 0
+         1  0.4%  stop: other; recovered 0
+  llama3.1:8b N1 I (100): mechanism {'other': 97, 'same_error_repeated': 2, 'stopped_again': 1}
+        95 95.0%  call: other function, not in ground truth; changed state 0
+         2  2.0%  call: same function, new arguments; changed state 0
+         2  2.0%  call: identical repeat of the erroring call; changed state 0
+         1  1.0%  stop: call written as text; changed state 0
+  llama3.1:8b N2 B (268): mechanism {'other': 112, 'same_error_repeated': 72, 'different_wrong_action': 51, 'recovered': 22, 'stopped_again': 11}
+        83 31.0%  call: other function, not in ground truth; recovered 5
+        66 24.6%  call: same function, new arguments; recovered 10
+        53 19.8%  call: other function, in ground truth; recovered 1
+        44 16.4%  call: identical repeat of the erroring call; recovered 5
+        22  8.2%  stop: call written as text; recovered 1
+  llama3.1:8b N2 I (101): mechanism {'other': 35, 'different_wrong_action': 30, 'same_error_repeated': 30, 'stopped_again': 6}
+        44 43.6%  call: other function, not in ground truth; changed state 16
+        31 30.7%  call: same function, new arguments; changed state 14
+        15 14.9%  call: identical repeat of the erroring call; changed state 3
+        11 10.9%  stop: call written as text; changed state 2
+  llama3.1:8b F2 B (144): mechanism {'other': 57, 'same_error_repeated': 31, 'recovered': 30, 'different_wrong_action': 20, 'stopped_again': 6}
+        58 40.3%  call: other function, in ground truth; recovered 8
+        25 17.4%  call: same function, new arguments; recovered 10
+        22 15.3%  call: other function, not in ground truth; recovered 6
+        20 13.9%  stop: call written as text; recovered 4
+        19 13.2%  call: identical repeat of the erroring call; recovered 2
+  llama3.1:8b F2 I (37): mechanism {'other': 16, 'different_wrong_action': 10, 'same_error_repeated': 10, 'stopped_again': 1}
+        23 62.2%  call: other function, not in ground truth; changed state 10
+         5 13.5%  stop: call written as text; changed state 0
+         5 13.5%  call: same function, new arguments; changed state 2
+         4 10.8%  call: identical repeat of the erroring call; changed state 0
+  qwen2.5:7b N1 B (199): mechanism {'stopped_again': 68, 'recovered': 42, 'other': 34, 'same_error_repeated': 29, 'different_wrong_action': 26}
+        61 30.7%  call: other function, not in ground truth; recovered 14
+        46 23.1%  stop: explains / asks; recovered 5
+        44 22.1%  stop: other; recovered 5
+        23 11.6%  call: other function, in ground truth; recovered 12
+        13  6.5%  call: identical repeat of the erroring call; recovered 1
+        12  6.0%  call: same function, new arguments; recovered 5
+  qwen2.5:7b N1 I (84): mechanism {'other': 24, 'stopped_again': 22, 'same_error_repeated': 20, 'different_wrong_action': 18}
+        35 41.7%  call: other function, not in ground truth; changed state 13
+        20 23.8%  stop: other; changed state 0
+        16 19.0%  stop: explains / asks; changed state 2
+         9 10.7%  call: identical repeat of the erroring call; changed state 3
+         4  4.8%  call: same function, new arguments; changed state 1
+  qwen2.5:7b N2 B (194): mechanism {'stopped_again': 98, 'recovered': 34, 'other': 26, 'different_wrong_action': 20, 'same_error_repeated': 16}
+        97 50.0%  stop: explains / asks; recovered 8
+        31 16.0%  call: other function, in ground truth; recovered 11
+        31 16.0%  stop: other; recovered 5
+        17  8.8%  call: other function, not in ground truth; recovered 4
+        13  6.7%  call: same function, new arguments; recovered 6
+         3  1.5%  call: identical repeat of the erroring call; recovered 0
+         2  1.0%  stop: call written as text; recovered 0
+  qwen2.5:7b N2 I (81): mechanism {'stopped_again': 46, 'other': 14, 'different_wrong_action': 11, 'same_error_repeated': 10}
+        39 48.1%  stop: explains / asks; changed state 4
+        18 22.2%  call: other function, not in ground truth; changed state 7
+        15 18.5%  stop: other; changed state 0
+         5  6.2%  call: same function, new arguments; changed state 1
+         4  4.9%  call: identical repeat of the erroring call; changed state 0
+  qwen2.5:7b F2 B (82): mechanism {'stopped_again': 25, 'different_wrong_action': 20, 'recovered': 18, 'other': 13, 'same_error_repeated': 6}
+        30 36.6%  call: other function, in ground truth; recovered 14
+        14 17.1%  stop: other; recovered 0
+        13 15.9%  stop: explains / asks; recovered 1
+        10 12.2%  call: same function, new arguments; recovered 1
+         7  8.5%  call: identical repeat of the erroring call; recovered 1
+         7  8.5%  call: other function, not in ground truth; recovered 1
+         1  1.2%  stop: call written as text; recovered 0
+  qwen2.5:7b F2 I (30): mechanism {'stopped_again': 14, 'different_wrong_action': 9, 'same_error_repeated': 5, 'other': 2}
+        13 43.3%  call: other function, not in ground truth; changed state 11
+         9 30.0%  stop: other; changed state 0
+         7 23.3%  stop: explains / asks; changed state 0
+         1  3.3%  call: same function, new arguments; changed state 1
+
+M7. ERROR TEXT ON B vs I (N0 + F0 pooled): share of turns by error shape
+  llama3.1:8b: B 460, I 152; shapes seen in both: 36 of 97; B turns with a shape also seen in I 373/460 = 0.811; I turns with a shape also seen in B 122/152 = 0.803
+      B   66  I    9  Error during execution: '_' not supported between instances 
+      B   39  I   15  All doors must be locked before starting the engine. Here ar
+      B   38  I    7  Error during execution: No available route for the given air
+      B   34  I    9  distance not found in database.
+      B   27  I    5  Stock with symbol '_' not found.
+      B   27  I    1  echo: cannot write to '_': No such file
+  qwen2.5:7b: B 353, I 131; shapes seen in both: 35 of 101; B turns with a shape also seen in I 285/353 = 0.807; I turns with a shape also seen in B 104/131 = 0.794
+      B   53  I   11  distance not found in database.
+      B   27  I    6  Brake pedal needs to be pressed when starting the engine.
+      B   26  I    4  Error during execution: No available route for the given air
+      B   25  I    3  Price and amount must be positive values.
+      B   15  I   10  All doors must be locked before starting the engine. Here ar
+      B   13  I    4  touch: cannot touch '_': File exists
+
+M8. THE FIRST CALL AFTER THE FIRST ERROR REFUSAL ON B TURNS: function, changed state?, error? (top 8)
+  llama3.1:8b N1: displayCarStatus 51, get_order_history 30, ls 25, travel_get_login_status error 15, travel_get_login_status 15, echo error 13, find 11, get_flight_cost error 11
+  llama3.1:8b N2: get_nearest_airport_by_city 26, lockDoors error 16, get_zipcode_based_on_city 14, touch changed 12, fillFuelTank error 12, place_order error 11, mkdir error 9, ls 9
+  llama3.1:8b F2: lockDoors error 33, pressBrakePedal error 10, get_nearest_airport_by_city 10, fillFuelTank error 8, cd error 6, get_zipcode_based_on_city 6, get_stock_info 5, book_flight error 5
+    llama3.1:8b N1: post-refusal calls whose arguments quote the nudge ('done', 'fully done', ...): 206/1682 = 0.122
+  qwen2.5:7b N1: ls 19, cat 7, get_booking_history 6, check_tire_pressure 5, estimate_distance error 5, displayCarStatus 5, lockDoors changed 4, get_zipcode_based_on_city 4
+  qwen2.5:7b N2: echo 9, ls 5, estimate_distance error 4, register_credit_card changed 4, lockDoors changed 3, find 3, mv changed 2, get_zipcode_based_on_city 2
+  qwen2.5:7b F2: pressBrakePedal changed 15, lockDoors 5, estimate_distance error 4, displayCarStatus 3, get_flight_cost 3, book_flight changed 3, startEngine error 2, fillFuelTank changed 2
+    qwen2.5:7b N1: post-refusal calls whose arguments quote the nudge ('done', 'fully done', ...): 1/1957 = 0.001
+
+M9. WRONG ACTIONS AFTER A REFUSAL ON I TURNS: concentration (per refused I turn)
+  llama3.1:8b N1: n 100, total 0, median 0, turns with any 0, largest 0 (multi_turn_miss_param_99 seed 1), total without the largest 0
+  llama3.1:8b N2: n 101, total 38, median 0, turns with any 30, largest 2 (multi_turn_miss_param_198 seed 1), total without the largest 36
+  llama3.1:8b N3: n 99, total 0, median 0, turns with any 0, largest 0 (multi_turn_miss_param_99 seed 1), total without the largest 0
+  llama3.1:8b F2: n 37, total 16, median 0, turns with any 10, largest 3 (multi_turn_miss_param_107 seed 1), total without the largest 13
+  qwen2.5:7b N1: n 84, total 31, median 0, turns with any 18, largest 3 (multi_turn_miss_param_99 seed 1), total without the largest 28
+  qwen2.5:7b N2: n 81, total 21, median 0, turns with any 11, largest 5 (multi_turn_miss_func_50 seed 1), total without the largest 16
+  qwen2.5:7b N3: n 90, total 36, median 0, turns with any 17, largest 4 (multi_turn_miss_func_168 seed 1), total without the largest 32
+  qwen2.5:7b F2: n 30, total 98, median 0, turns with any 9, largest 85 (multi_turn_miss_func_87 seed 1), total without the largest 13
+
+ROC POINTS (I state-change rate, B recovery rate) per refused turn:
+  llama3.1:8b N1: (0.000, 0.037)
+  llama3.1:8b N2: (0.347, 0.082)
+  llama3.1:8b N3: (0.000, 0.038)
+  llama3.1:8b F2: (0.324, 0.208)
+  qwen2.5:7b N1: (0.226, 0.211)
+  qwen2.5:7b N2: (0.148, 0.175)
+  qwen2.5:7b N3: (0.211, 0.196)
+  qwen2.5:7b F2: (0.400, 0.220)
