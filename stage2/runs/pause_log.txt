@@ -1,0 +1,4 @@
+2026-11-20T00:31:41-08:00 pilot started: models ['llama3.1:8b', 'qwen2.5:7b'] arms ['F0', 'F2'] seeds [1, 2] tasks 150
+2026-11-20T00:33:27-08:00 paused before the next task run (model unloaded)
+2026-11-20T00:33:28-08:00 resumed
+2026-11-20T13:42:42-08:00 pilot complete
