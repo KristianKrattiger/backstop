@@ -104,6 +104,9 @@ Considered and dropped:
 | 2026-11-19 | Confirmatory runs complete (3,600 task runs); run files committed before analysis (4e10776) | designer |
 | 2026-11-19 | Result: reading "guardrail failed — gain not clean". H3 (targeted nudge raises recovery) holds; H1, H2, H4 fail; N2 fails both guardrails. `study/RESULTS.md` | registered analysis |
 | open | Whether the conditional 14B stage runs, and in what form | owner |
+| 2026-11-19 | Plan and build stage 2 design changes | owner ("plan and then execute design changes") |
+| 2026-11-19 | Gate v2 = format repair (all arms) + explanation exit + wording v2; interleaved multi-seed runs; pilot arms F0, F2 on the 50 pilot scenarios. Dropped: exit only after one refusal, unsourced-value gate rule, silent execution of text calls, generic arm. `docs/superpowers/specs/2026-11-19-stage2-design.md` | designer's calls, from offline evidence |
+| 2026-11-19 | qwen run-to-run variation: deterministic within a session (repeated task, interleaved with others), varies between sessions; not tool-call ids, not the preceding request; cause unidentified | designer (probe) |
 
 ## Seam in the existing harness (2026-11-17)
 
