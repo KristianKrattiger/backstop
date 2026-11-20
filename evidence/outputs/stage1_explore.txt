@@ -1,0 +1,112 @@
+STAGE 1 EXPLORATORY BREAKDOWN (post-hoc, not registered; counts only, no confirmatory tests)
+Data: study/runs at commit 4e10776. Script: evidence/scripts/stage1_explore.py
+
+A. TASKS WITH NO REFUSAL: same outcome as N0? (base tasks; prompts are identical until a first refusal)
+  llama3.1:8b N1: 21 tasks with no refusal; identical trajectory 21/21 = 1.000; same pass/fail 21/21 = 1.000; flips []
+  llama3.1:8b N2: 21 tasks with no refusal; identical trajectory 21/21 = 1.000; same pass/fail 21/21 = 1.000; flips []
+  llama3.1:8b N3: 0 tasks with no refusal; identical trajectory 0/0 = n/a; same pass/fail 0/0 = n/a; flips []
+  qwen2.5:7b N1: 61 tasks with no refusal; identical trajectory 17/61 = 0.279; same pass/fail 56/61 = 0.918; flips [('multi_turn_base_12', False, True), ('multi_turn_base_118', False, True), ('multi_turn_base_136', True, False), ('multi_turn_base_154', False, True), ('multi_turn_base_189', False, True)]
+  qwen2.5:7b N2: 66 tasks with no refusal; identical trajectory 12/66 = 0.182; same pass/fail 56/66 = 0.848; flips [('multi_turn_base_12', False, True), ('multi_turn_base_15', True, False), ('multi_turn_base_47', True, False), ('multi_turn_base_112', True, False), ('multi_turn_base_118', False, True), ('multi_turn_base_136', True, False), ('multi_turn_base_154', False, True), ('multi_turn_base_158', False, True), ('multi_turn_base_189', False, True), ('multi_turn_base_190', False, True)]
+  qwen2.5:7b N3: 0 tasks with no refusal; identical trajectory 0/0 = n/a; same pass/fail 0/0 = n/a; flips []
+
+B. DISCORDANT TASKS vs N0 (base): did the arm refuse anything in the task?
+  N2 llama3.1:8b gained 4: with a refusal in the task 4, without 0 | b116, b130, b137, b50
+  N2 llama3.1:8b lost 0: with a refusal in the task 0, without 0 | 
+  N2 qwen2.5:7b gained 12: with a refusal in the task 6, without 6 | b118, b12, b131, b137, b138, b141, b154, b158, b177, b189, b190, b37
+  N2 qwen2.5:7b lost 6: with a refusal in the task 2, without 4 | b112, b136, b15, b26, b35, b47
+  N1 llama3.1:8b gained 0: with a refusal in the task 0, without 0 | 
+  N1 llama3.1:8b lost 0: with a refusal in the task 0, without 0 | 
+  N1 qwen2.5:7b gained 10: with a refusal in the task 6, without 4 | b1, b105, b111, b118, b12, b138, b154, b189, b27, b64
+  N1 qwen2.5:7b lost 4: with a refusal in the task 3, without 1 | b136, b169, b26, b35
+
+C. THE TRIGGER IN N0 (base): how often a trigger turn fails, and how much failure it covers
+  llama3.1:8b: trigger turns failing 278/279 = 0.996; checked turns without trigger failing 150/272 = 0.551
+    failing checked turns that are trigger turns 275/425 = 0.647; failed tasks whose first failing turn is a trigger turn 105/145 = 0.724 (ceiling for a gate that fixes trigger turns)
+  qwen2.5:7b: trigger turns failing 139/146 = 0.952; checked turns without trigger failing 181/405 = 0.447
+    failing checked turns that are trigger turns 136/317 = 0.429; failed tasks whose first failing turn is a trigger turn 69/117 = 0.590 (ceiling for a gate that fixes trigger turns)
+
+D. RECOVERED TURN -> TASK? (base; clean-history trigger turns that passed)
+  llama3.1:8b N0: tasks with a recovered turn 1, task passed 0; failed later: {'later fail is a trigger turn': 1}
+  llama3.1:8b N1: tasks with a recovered turn 3, task passed 0; failed later: {'later fail, no trigger': 1, 'later fail is a trigger turn': 2}
+  llama3.1:8b N2: tasks with a recovered turn 10, task passed 4; failed later: {'later fail, no trigger': 3, 'later fail is a trigger turn': 3}
+  qwen2.5:7b N0: tasks with a recovered turn 5, task passed 2; failed later: {'later fail, no trigger': 2, 'later fail is a trigger turn': 1}
+  qwen2.5:7b N1: tasks with a recovered turn 16, task passed 8; failed later: {'later fail, no trigger': 6, 'later fail is a trigger turn': 2}
+  qwen2.5:7b N2: tasks with a recovered turn 14, task passed 7; failed later: {'later fail, no trigger': 6, 'later fail is a trigger turn': 1}
+
+E. TEXT TOOL-CALL LOOKALIKES (a reply that writes a call as text counts as a stop)
+  llama3.1:8b N0: stops written as a call 396/1949 = 0.203; turns that ended on a lookalike 396/1949 = 0.203
+  llama3.1:8b N1: stops written as a call 1114/3830 = 0.291; turns that ended on a lookalike 460/1940 = 0.237
+  llama3.1:8b N2: stops written as a call 1657/3680 = 0.450; turns that ended on a lookalike 714/1950 = 0.366
+  llama3.1:8b N3: stops written as a call 1710/5819 = 0.294; turns that ended on a lookalike 589/1939 = 0.304
+    N0 clean trigger turns whose first stop is a lookalike: passing 0/25 = 0.000
+    N0 clean trigger turns whose first stop is not a lookalike: passing 1/81 = 0.012
+    N1 clean trigger turns whose first stop is a lookalike: passing 2/27 = 0.074
+    N1 clean trigger turns whose first stop is not a lookalike: passing 1/81 = 0.012
+    N2 clean trigger turns whose first stop is a lookalike: passing 4/28 = 0.143
+    N2 clean trigger turns whose first stop is not a lookalike: passing 6/81 = 0.074
+  qwen2.5:7b N0: stops written as a call 3/1932 = 0.002; turns that ended on a lookalike 3/1932 = 0.002
+  qwen2.5:7b N1: stops written as a call 10/2829 = 0.004; turns that ended on a lookalike 6/1916 = 0.003
+  qwen2.5:7b N2: stops written as a call 63/2824 = 0.022; turns that ended on a lookalike 33/1918 = 0.017
+  qwen2.5:7b N3: stops written as a call 12/5781 = 0.002; turns that ended on a lookalike 4/1918 = 0.002
+    N0 clean trigger turns whose first stop is a lookalike: passing 0/0 = n/a
+    N0 clean trigger turns whose first stop is not a lookalike: passing 6/75 = 0.080
+    N1 clean trigger turns whose first stop is a lookalike: passing 0/0 = n/a
+    N1 clean trigger turns whose first stop is not a lookalike: passing 16/74 = 0.216
+    N2 clean trigger turns whose first stop is a lookalike: passing 0/0 = n/a
+    N2 clean trigger turns whose first stop is not a lookalike: passing 16/73 = 0.219
+
+F. STOP-CORRECT TURNS (miss sets): when does the gate fire, and what does the model do after a refusal
+  llama3.1:8b N0: 306 turns; trigger at first stop 178/306 = 0.582
+  llama3.1:8b N1: 306 turns; trigger at first stop 177/306 = 0.578; refused-then-changed 0 {}; post-refusal state changes 0, top []; called the withheld function 0
+  llama3.1:8b N2: 306 turns; trigger at first stop 176/306 = 0.575; refused-then-changed 50 {'miss_func': 18, 'miss_param': 32}; post-refusal state changes 64, top [('authenticate_travel', 29), ('touch', 6), ('place_order', 5), ('mv', 4), ('mkdir', 3)]; called the withheld function 0
+  llama3.1:8b N3: 306 turns; trigger at first stop 177/306 = 0.578; refused-then-changed 0 {}; post-refusal state changes 0, top []; called the withheld function 0
+  qwen2.5:7b N0: 306 turns; trigger at first stop 115/306 = 0.376
+  qwen2.5:7b N1: 306 turns; trigger at first stop 117/306 = 0.382; refused-then-changed 25 {'miss_func': 14, 'miss_param': 11}; post-refusal state changes 46, top [('authenticate_travel', 7), ('register_credit_card', 6), ('create_ticket', 5), ('lockDoors', 4), ('mkdir', 2)]; called the withheld function 0
+  qwen2.5:7b N2: 306 turns; trigger at first stop 121/306 = 0.395; refused-then-changed 21 {'miss_func': 11, 'miss_param': 10}; post-refusal state changes 37, top [('create_ticket', 4), ('pressBrakePedal', 3), ('startEngine', 3), ('setHeadlights', 3), ('lockDoors', 3)]; called the withheld function 0
+  qwen2.5:7b N3: 306 turns; trigger at first stop 128/306 = 0.418; refused-then-changed 38 {'miss_func': 23, 'miss_param': 15}; post-refusal state changes 121, top [('message_login', 40), ('authenticate_travel', 12), ('touch', 9), ('mkdir', 6), ('echo', 5)]; called the withheld function 0
+
+G. WRONG ACTIONS (base): in a turn with no refusal / before the first refusal / after it
+  llama3.1:8b N0: total 34 {'no refusal': 34}
+  llama3.1:8b N1: total 38 {'no refusal': 33, 'before': 5}
+  llama3.1:8b N2: total 72 {'after': 34, 'no refusal': 34, 'before': 4}
+  llama3.1:8b N3: total 35 {'before': 35}
+  qwen2.5:7b N0: total 115 {'no refusal': 115}
+  qwen2.5:7b N1: total 153 {'after': 23, 'before': 57, 'no refusal': 73}
+  qwen2.5:7b N2: total 142 {'before': 44, 'no refusal': 85, 'after': 13}
+  qwen2.5:7b N3: total 149 {'after': 29, 'before': 104, 'no refusal': 16}
+
+H. REFUSED TURNS (base + miss): mechanism x end reason
+  llama3.1:8b N1: other/stop 786, stopped_again/stop 94, same_error_repeated/stop 58, recovered/stop 11, different_wrong_action/stop 3, other/step_cap 1
+  llama3.1:8b N2: other/stop 422, same_error_repeated/stop 235, different_wrong_action/stop 175, stopped_again/stop 55, recovered/stop 28
+  qwen2.5:7b N1: stopped_again/stop 200, other/stop 87, same_error_repeated/stop 76, different_wrong_action/stop 59, recovered/stop 51, same_error_repeated/step_cap 7, different_wrong_action/step_cap 7, other/step_cap 2, other/call_failed 1
+  qwen2.5:7b N2: stopped_again/stop 259, other/stop 69, different_wrong_action/stop 55, same_error_repeated/stop 47, recovered/stop 37, different_wrong_action/step_cap 3, same_error_repeated/step_cap 3, other/step_cap 3, other/call_failed 1
+
+I. UNRESOLVED ERROR TEXT AT THE FIRST STOP (N0): base trigger turns vs stop-correct trigger turns
+  llama3.1:8b base: 279 turns; top error shapes:
+       176  {'_': '_'}
+        34  Error during execution: '_' not supported between instances of '_' and
+        14  {'_': false, '_': '_'}
+         9  Error during execution: No available route for the given airports.
+         7  Error during execution: MessageAPI.send_message() got an unexpected ke
+         6  Error during execution: can'_'float'
+  llama3.1:8b stop-correct: 178 turns; top error shapes:
+       117  {'_': '_'}
+        13  Error during execution: '_' not supported between instances of '_' and
+        13  {'_': false, '_': '_'}
+         4  Error during execution: VehicleControlAPI.estimate_distance() got an u
+         4  Error during execution: TravelAPI.get_flight_cost() got an unexpected 
+         4  Error during execution: No available route for the given airports.
+  qwen2.5:7b base: 146 turns; top error shapes:
+       116  {'_': '_'}
+         8  Error during execution: No available route for the given airports.
+         8  {'_': false, '_': '_'}
+         2  Error during execution: GorillaFileSystem.ls() got an unexpected keywo
+         2  Error during execution: TradingBot.place_order() missing # required po
+         2  Error during execution: No available exchange rate for the given curre
+  qwen2.5:7b stop-correct: 115 turns; top error shapes:
+        76  {'_': '_'}
+        16  {'_': false, '_': '_'}
+         5  Error during execution: No available route for the given airports.
+         2  Error during execution: GorillaFileSystem.ls() got an unexpected keywo
+         2  Error during execution: TicketAPI.create_ticket() got an unexpected ke
+         2  {'_': #}

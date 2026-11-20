@@ -105,10 +105,19 @@ and wrong actions roughly doubled vs up about a quarter. qwen's own rate (21/306
    not a deviation. But many of llama's "stops" may be failed attempts to call a tool rather than decisions to
    quit, and the smoke test (3 of 30 stops) understated this. It probably depresses llama's success and may
    affect how its nudged turns play out. A breakdown of lookalikes as a share of stops, per arm, would
-   size this. It would be exploratory and has not been run.
+   size this. It has since been run (exploratory, section E of `evidence/outputs/stage1_explore.txt`).
+   20% of llama's N0 stops are calls written as text, rising to 45% under N2. For qwen it is 0.2%.
 2. **The observed H1 effect (+3.3 points) is well under the +8 points the study was powered for.** A
    real effect of that size would need a much larger sample to confirm, and the guardrail costs above
    would still apply.
+
+3. **Exploratory follow-up** (post-hoc, after the analysis): `evidence/scripts/stage1_explore.py` writes
+   `evidence/outputs/stage1_explore.txt`. It covers outcome flips with no nudge, the trigger's precision and
+   coverage, recovered turns against task success, lookalikes, why the gate fires on stop-correct turns, and
+   where wrong actions occur. Nothing in it changes a confirmatory result. One finding bears on how to read
+   them: with prompts identical, qwen2.5:7b gave a different trajectory in most tasks and a different
+   pass/fail in 10 of 66 (N2 vs N0, tasks with no refusal). llama3.1:8b was identical in 21 of 21. Part of
+   qwen's task-level discordance is therefore sampling noise, not the gate.
 
 ## Deviations
 
