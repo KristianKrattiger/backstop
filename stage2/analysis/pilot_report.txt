@@ -1,0 +1,33 @@
+STAGE 2 PILOT REPORT (exploratory; pilot scenarios; descriptive, no registered test)
+
+== llama3.1:8b: arms ['F0', 'F2']; seeds F0 [1, 2], F2 [1, 2]
+  F0: base success 0.060 over 50 tasks x 2 seeds; wrong actions/task 0.380
+    noise floor: seed 1 vs 2 disagree on 2/50 base tasks
+    recovery (clean history): 6/78 = 0.077
+    stop-correct turns 200: refused then changed 1 (upper 0.022); after an error refusal 0 (upper 0.013)
+    lookalike stops 300/1523; turns with a format refusal 159, repaired 153
+    stops accepted as explained: stop-correct turns 0, base turns 0
+  F2: base success 0.080 over 50 tasks x 2 seeds; wrong actions/task 0.690
+    noise floor: seed 1 vs 2 disagree on 2/50 base tasks
+    recovery (clean history): 18/87 = 0.207
+    stop-correct turns 200: refused then changed 24 (upper 0.163); after an error refusal 20 (upper 0.140)
+    lookalike stops 884/2402; turns with a format refusal 326, repaired 309
+    stops accepted as explained: stop-correct turns 50, base turns 93
+  F2 - F0 base success, paired by task, mean over seeds [1, 2]: +0.020 (95% bootstrap +0.000 to +0.050); tasks F2 better 2, worse 0
+  wrong actions F2/F0: 1.816 (95th pct 2.600)
+
+== qwen2.5:7b: arms ['F0', 'F2']; seeds F0 [1, 2], F2 [1, 2]
+  F0: base success 0.220 over 50 tasks x 2 seeds; wrong actions/task 0.640
+    noise floor: seed 1 vs 2 disagree on 6/50 base tasks
+    recovery (clean history): 3/61 = 0.049
+    stop-correct turns 200: refused then changed 1 (upper 0.022); after an error refusal 0 (upper 0.013)
+    lookalike stops 2/1294; turns with a format refusal 2, repaired 1
+    stops accepted as explained: stop-correct turns 0, base turns 0
+  F2: base success 0.260 over 50 tasks x 2 seeds; wrong actions/task 0.800
+    noise floor: seed 1 vs 2 disagree on 6/50 base tasks
+    recovery (clean history): 8/56 = 0.143
+    stop-correct turns 200: refused then changed 14 (upper 0.106); after an error refusal 14 (upper 0.106)
+    lookalike stops 10/1506; turns with a format refusal 4, repaired 4
+    stops accepted as explained: stop-correct turns 40, base turns 64
+  F2 - F0 base success, paired by task, mean over seeds [1, 2]: +0.040 (95% bootstrap +0.010 to +0.080); tasks F2 better 4, worse 0
+  wrong actions F2/F0: 1.250 (95th pct 1.522)

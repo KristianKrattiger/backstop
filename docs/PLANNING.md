@@ -107,6 +107,7 @@ Considered and dropped:
 | 2026-11-19 | Plan and build stage 2 design changes | owner ("plan and then execute design changes") |
 | 2026-11-19 | Gate v2 = format repair (all arms) + explanation exit + wording v2; interleaved multi-seed runs; pilot arms F0, F2 on the 50 pilot scenarios. Dropped: exit only after one refusal, unsourced-value gate rule, silent execution of text calls, generic arm. `docs/superpowers/specs/2026-11-19-stage2-design.md` | designer's calls, from offline evidence |
 | 2026-11-19 | qwen run-to-run variation: deterministic within a session (repeated task, interleaved with others), varies between sessions; not tool-call ids, not the preceding request; cause unidentified | designer (probe) |
+| 2026-11-20 | Stage 2 pilot complete (1,200 task runs, exploratory); run files committed before the report (e8a8db3). Report `stage2/analysis/pilot_report.txt`. F2 vs F0: base success +0.02 llama (95% bootstrap 0.00 to +0.05), +0.04 qwen (+0.01 to +0.08); recovery 0.08→0.21 llama, 0.05→0.14 qwen; stop-correct turns refused then changed 24/200 llama (upper 0.163), 14/200 qwen (upper 0.106); wrong actions 1.82× llama, 1.25× qwen. Format repair turned 153 of 159 llama text calls into real calls without lifting success (0.06). Reading: gate v2 does not clear either guardrail in either family | designer (descriptive, no registered test) |
 
 ## Seam in the existing harness (2026-11-17)
 
