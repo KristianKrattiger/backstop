@@ -1,0 +1,7 @@
+2026-11-17T12:28:18-08:00 handover: old shell loop stopped at a task boundary, llama3.1:8b N0 at 241/450
+2026-11-17T12:28:20-08:00 supervisor started
+2026-11-17T12:29:27-08:00 paused llama3.1:8b N0 at 243/450 (boundary; model unloaded); the task in progress was not written and reruns on resume
+2026-11-17T12:29:28-08:00 resumed llama3.1:8b N0 at 243/450
+2026-11-17T15:03:07-08:00 interruption: run.py for llama3.1:8b N0 exited 0xC000013A at 12:51:23 (console-close/Ctrl+C event; most likely its console window, created because the detached supervisor had none, was closed). File ended clean at 283/450; the task in progress was not written and reruns from scratch (PREREG section 8). Fix: runner now started with CREATE_NO_WINDOW.
+2026-11-17T15:03:08-08:00 supervisor started
+2026-11-19T18:23:54-08:00 queue complete

@@ -1,0 +1,2 @@
+# run records are kept byte-for-byte (never converted)
+study/runs/** -text
