@@ -110,11 +110,13 @@ def report(d):
               f"(95% bootstrap {lo:+.3f} to {hi:+.3f}); tasks F2 better {int((diff > 0).sum())}, "
               f"worse {int((diff < 0).sum())}")
             w2, w0 = task_means(f2, ids, wrong), task_means(f0, ids, wrong)
-            idx = rng.integers(0, len(ids), (BOOT, len(ids)))
-            with np.errstate(invalid="ignore", divide="ignore"):
-                ratio = w2[idx].sum(1) / w0[idx].sum(1)
-            P(f"  wrong actions F2/F0: {w2.sum() / w0.sum() if w0.sum() else math.nan:.3f} "
-              f"(95th pct {np.nanpercentile(ratio, 95):.3f})")
+            if w0.sum() == 0:
+                P(f"  wrong actions F2/F0: n/a (F0 has none; F2 total {w2.sum():.1f} per seed-averaged task set)")
+            else:
+                idx = rng.integers(0, len(ids), (BOOT, len(ids)))
+                z = w0[idx].sum(1)
+                ratio = np.where(z > 0, w2[idx].sum(1) / np.where(z > 0, z, 1), np.inf)
+                P(f"  wrong actions F2/F0: {w2.sum() / w0.sum():.3f} (95th pct {np.percentile(ratio, 95):.3f})")
     return out.getvalue()
 
 
