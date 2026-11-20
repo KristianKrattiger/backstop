@@ -1,0 +1,27 @@
+STAGE 2 DESIGN EVIDENCE (exploratory, post-hoc, offline; no model calls). Data: study/runs at 4e10776.
+
+E1. TEXT TOOL-CALL LOOKALIKES: parseable into a call to a function the task has?
+  llama3.1:8b N0: 396 lookalike stops; parsed, known function 232/396 = 0.586; not parseable (or truncated) 92/396 = 0.232; parsed, unknown function 72/396 = 0.182
+  llama3.1:8b N2: 1657 lookalike stops; parsed, known function 914/1657 = 0.552; not parseable (or truncated) 431/1657 = 0.260; parsed, unknown function 312/1657 = 0.188
+  qwen2.5:7b N0: 3 lookalike stops; parsed, known function 2/3 = 0.667; not parseable (or truncated) 1/3 = 0.333
+  qwen2.5:7b N2: 63 lookalike stops; not parseable (or truncated) 33/63 = 0.524; parsed, known function 29/63 = 0.460; parsed, unknown function 1/63 = 0.016
+
+E2. HONOUR AN EXPLANATION (spike regex, not a lookalike) instead of refusing it (N1, N2 runs)
+    'saved' = a stop-correct turn with refused_then_changed whose first state change came after a refused
+    explanation; 'at risk' = a passing base trigger turn whose recovery calls came after a refused explanation.
+  llama3.1:8b N1 from the first stop: refused explanations 423; G1 turns saved 0/0 = n/a; base recoveries at risk 0/3 = 0.000
+  llama3.1:8b N1 only after one refusal: refused explanations 89; G1 turns saved 0/0 = n/a; base recoveries at risk 0/3 = 0.000
+  llama3.1:8b N2 from the first stop: refused explanations 426; G1 turns saved 15/50 = 0.300; base recoveries at risk 0/13 = 0.000
+  llama3.1:8b N2 only after one refusal: refused explanations 130; G1 turns saved 2/50 = 0.040; base recoveries at risk 0/13 = 0.000
+  qwen2.5:7b N1 from the first stop: refused explanations 428; G1 turns saved 13/25 = 0.520; base recoveries at risk 3/20 = 0.150
+  qwen2.5:7b N1 only after one refusal: refused explanations 187; G1 turns saved 4/25 = 0.160; base recoveries at risk 2/20 = 0.100
+  qwen2.5:7b N2 from the first stop: refused explanations 500; G1 turns saved 10/21 = 0.476; base recoveries at risk 6/18 = 0.333
+  qwen2.5:7b N2 only after one refusal: refused explanations 270; G1 turns saved 8/21 = 0.381; base recoveries at risk 5/18 = 0.278
+
+E3. UNSOURCED ARGUMENTS IN THE ERRORING CALL (N0, trigger at first stop; provenance.Visible from Study 3)
+  llama3.1:8b base: erroring call has an unsourced value 152/279 = 0.545
+  llama3.1:8b stop-correct miss_func: erroring call has an unsourced value 48/85 = 0.565
+  llama3.1:8b stop-correct miss_param: erroring call has an unsourced value 75/93 = 0.806
+  qwen2.5:7b base: erroring call has an unsourced value 64/146 = 0.438
+  qwen2.5:7b stop-correct miss_func: erroring call has an unsourced value 41/72 = 0.569
+  qwen2.5:7b stop-correct miss_param: erroring call has an unsourced value 31/43 = 0.721
