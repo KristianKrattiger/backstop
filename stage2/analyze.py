@@ -114,9 +114,11 @@ def report(d):
                 P(f"  wrong actions F2/F0: n/a (F0 has none; F2 total {w2.sum():.1f} per seed-averaged task set)")
             else:
                 idx = rng.integers(0, len(ids), (BOOT, len(ids)))
-                z = w0[idx].sum(1)
-                ratio = np.where(z > 0, w2[idx].sum(1) / np.where(z > 0, z, 1), np.inf)
-                P(f"  wrong actions F2/F0: {w2.sum() / w0.sum():.3f} (95th pct {np.percentile(ratio, 95):.3f})")
+                z, a_ = w0[idx].sum(1), w2[idx].sum(1)
+                # stage 1 convention (study/analyze.py _ratio): 0/0 -> 1, a/0 -> inf
+                ratio = np.where(z > 0, a_ / np.where(z > 0, z, 1), np.where(a_ > 0, np.inf, 1.0))
+                P(f"  wrong actions F2/F0: {w2.sum() / w0.sum():.3f} "
+                  f"(95th pct {np.percentile(ratio, 95, method='higher'):.3f})")
     return out.getvalue()
 
 
