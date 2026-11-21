@@ -1,9 +1,9 @@
 # PREREG: Can a deployable diagnosis, built only from tool errors and schemas, lift a small model's recovery after a refused stop? (backstop-diagnosis)
 
-STATUS: **DRAFT FOR OWNER REVIEW. NOT REGISTERED.** This file becomes binding only when the owner approves
-it and it is committed as `study: PREREG registration`; that commit's hash and time are the registration.
-Until then nothing here is registered, no test task exists, and no confirmatory model call has been made.
-Nothing here changes any backstop or Latch result.
+STATUS: binding from the commit that adds this file in this form (`study: PREREG registration`); that
+commit's hash and time are the registration. Approved by the owner 2026-11-21 (owner decisions in section 13).
+No test task exists and no confirmatory model call has been made before that commit; the test seeds are drawn
+from its hash (section 2). Nothing here changes any backstop or Latch result.
 
 How to read this file. "Confirmatory" means fixed here before any test data exist, and it decides the
 verdict. "Registered secondary" means fixed here and reported, but it does not decide the verdict.
@@ -94,9 +94,8 @@ Hypotheses:
 - **Test pool:** `python scripts/build_pool.py --seeds test --commit <registration sha> --k 3000 --out
   pools/test.jsonl`: 3,000 valid tasks, the spec's floor (spec 5.2; ledger ruling line 155, which replaces the
   plan's n x 1.2). Generation is CPU-only. The pool file is committed with its sha256 before the run.
-- **n = N tasks, where N is an OWNER DECISION filled in at approval** (section 9C). The run uses the first N
-  tasks of `pools/test.jsonl` in file order (`--limit N`, section 10). Every later mention of N in this file
-  means this one number.
+- **n = 1000 tasks** (owner decision 2026-11-21; section 9C). The run uses the first 1000 tasks of
+  `pools/test.jsonl` in file order (`--limit 1000`, section 10).
 
 ## 3. Model and inference (frozen)
 
@@ -299,9 +298,11 @@ is good to about +/-0.01 and an MDE to about one 0.005 grid step); the candidate
 | 1000 | 16.1 | 1.000 | 0.939 | 0.025 / 0.045 |
 | 1500 | 24.1 | 1.000 | 0.991 | 0.025 / 0.035 |
 
-  A null H2 reads as "no gain of at least the MDE at the registered N", not "no effect" (Amendment 1 P2).
+  **Registered reading of a null H2 at N = 1000:** "no gain of at least 0.025 (at the measured discordance)
+  or 0.045 (at its upper bound)", not "no effect" (Amendment 1 P2). Exact H2 power at +0.05 at N = 1000:
+  1.000 and 0.939 (`power.txt` line 56).
 - **Superseded lines in `power.txt`:** "RECOMMENDED n = 675" (line 22) and "test pool needed: build_pool --k
-  810" (line 24) are the planning output of `study/power.py`. The registered N is the owner's (section 9C) and
+  810" (line 24) are the planning output of `study/power.py`. The registered N is 1000 (section 9C) and
   the pool is k = 3,000 (section 2).
 
 **B. Guardrail and verdict pass probability** (`power.txt` lines 28-36). **Exploratory.** Each of 1,000
@@ -328,23 +329,24 @@ discordance's upper bound in A (exact 0.814 at +0.05, n = 675; `power.txt` line 
 wrong-action ratio is 1.154 against the 1.744 ceiling (`analyze_smoke_branched.txt` line 11), and only at
 larger n does its bootstrap bound fall under the ceiling reliably.
 
-**C. n: OWNER DECISION (placeholder N).** Options, all within the 45 h cap (spec section 3):
+**C. n: decided by the owner, N = 1000 (2026-11-21).** The options shown to the owner, all within the 45 h
+cap (spec section 3):
 
 | N | GPU h | P("Deployable ..." given the smoke's rates; optimistic) | H2 MDE (measured / upper bound) | Basis |
 |---|---|---|---|---|
 | 275 | 4.4 | 0.476 | 0.050 / 0.080 | joint H1/H2 n at the measured discordance |
 | 675 | 10.9 | 0.826 | 0.035 / 0.050 | joint H1/H2 n at the discordance's upper bound (earlier recommendation, ledger line 140) |
-| 1000 | 16.1 | 0.929 | 0.025 / 0.045 | **designer's recommendation**: guardrail pass probability above 0.9 at 16.1 GPU h |
+| 1000 | 16.1 | 0.929 | 0.025 / 0.045 | **chosen** (designer's recommendation): guardrail pass probability above 0.9 at 16.1 GPU h |
 | 1500 | 24.1 | 0.982 | 0.025 / 0.035 | more margin on G2 |
 
-**Registered N = [OWNER DECISION: ____ ]** (GPU h = N x 0.965 / 60). The test pool stays k = 3,000 for any
-of these.
+**Registered N = 1000 tasks; budget 16.1 GPU h** (1000 x 0.965 / 60; `power.txt` line 33). Test pool
+k = 3,000.
 
 ## 10. Runs
 
 - **Command (controller, after the pool commit):** `python study/run.py launch --pool pools/test.jsonl
-  --models qwen2.5:7b --arms N0,N2,D,H --seeds 1 --limit N`. `--limit N` runs the first N tasks of the
-  3,000-task pool in file order (`study/smoke.py` `load_tasks`; ledger ruling line 155).
+  --models qwen2.5:7b --arms N0,N2,D,H --seeds 1 --limit 1000`. `--limit 1000` runs the first 1000 tasks of
+  the 3,000-task pool in file order (`study/smoke.py` `load_tasks`; ledger ruling line 155).
 - **Runner safety:** `study/run.py run` and `launch` refuse to start unless this file exists and `python
   study/hashes.py --check` passes (`guard_confirmatory`); `resume` runs the same check before it touches the
   pause flag or any log. Only one runner can exist: it holds an OS lock on
@@ -364,7 +366,8 @@ of these.
 
 ## 11. Disclosures, stated before the test data exist
 
-**The branched smoke already failed the guardrails (exploratory, generator-dev, n = 40, not registered).**
+**The branched smoke already failed the guardrails (exploratory, generator-dev, n = 40; smoke data, not
+part of the registered test).**
 `study/analyze.py` run on the branched re-smoke (`evidence/outputs/analyze_smoke_branched.txt`):
 - Verdict line: **"Gain not clean (as in stage 1)"** (line 1). H1 lb_D = **0.231**, below the 0.24 floor,
   although r_D = 7/15 = 0.467 against r_N2 = 1/13 = 0.077 (lines 7-8). H2: D 20/40 vs N0 17/40, b 3, c 0,
@@ -418,20 +421,21 @@ Evidence row). On generator-dev smokes (exploratory): fire rate 9/39 = 0.231, pr
   check is exact too (ledger "Task 6: Ruling" line 86).
 - **Withheld functions still execute** if called by name before release, as in BFCL's miss_func set
   (`docs/PLANNING.md` line 43).
-- **ToolSandbox license question** for the exploratory external benchmark: its license is Apple's own text
-  and calls the grant "personal", undefined (`docs/external_recon.md` line 18); tau2-bench (MIT) is the
-  fallback (`docs/PLANNING.md` open question 4).
+- **External benchmark (exploratory): tau2-bench** (MIT license), owner decision 2026-11-21. ToolSandbox is
+  not used; its license is Apple's own text and calls the grant "personal", undefined
+  (`docs/external_recon.md` line 18). tau2-bench needs an LLM user and has a documented Windows checkout
+  issue with a known workaround (`docs/external_recon.md` lines 19-20).
 
 ## 12. Exploratory (not registered; reported with that label)
 
 - **Arm H** (ground-truth hint): a ceiling; in no registered test.
 - **Two more 7 to 9B model families,** chosen in order from those passing a tool-calling smoke test before
   results are seen, on fresh test seeds, arms N2, D and H (spec 5.6).
-- **One external benchmark:** lead ToolSandbox, fallback tau2-bench, dropped and reported if neither runs
-  locally on a 7B model above floor (spec 5.6; `docs/external_recon.md` "Choice").
+- **One external benchmark: tau2-bench** (owner decision 2026-11-21; ToolSandbox not used), dropped and
+  reported if it does not run locally on a 7B model above floor (spec 5.6; `docs/external_recon.md`).
 - **Repeat draws** of further test seed blocks (spec 5.6).
 
-## 13. Known limits, source disagreements and open items for the owner
+## 13. Known limits, source disagreements and owner decisions
 
 Known limits:
 - One generator on BFCL's eight simulated apps, the same apps D was built on. The claim is scoped to these
@@ -439,35 +443,29 @@ Known limits:
 - One model, one seed. A third of backstop's failing turns were silent (no error); the gate cannot see them.
 - The generated tasks may be easier or harder than BFCL, which moves the 0.24 target (spec section 7).
 
-Source disagreements found while drafting (resolved here as stated; the owner may change any):
+Source disagreements found while drafting (resolved as stated, confirmed by the owner's decisions below):
 - **Temperature:** spec section 3 says "temperature 0, as before"; the frozen code uses 0.2
-  (`adapters/bfcl/loop.py` `TEMP`), as backstop did. This draft registers 0.2, the value every smoke used.
+  (`adapters/bfcl/loop.py` `TEMP`), as backstop did. Registered: 0.2, the value every smoke used.
 - **Pool size:** resolved by ledger ruling line 155: k = 3,000 (the spec's floor), replacing the plan's
   n x 1.2.
 - **D vs H wording:** see section 4 (D adds a reason clause).
 - **Amendment status line:** updated in `docs/AMENDMENT-1.md` to the owner's approval recorded in the ledger
   (line 125).
 
-Resolved since the first draft: Ollama version and digest are recorded at run start (section 3); the
-absorbing-failure refit reads the confirmatory files and is a registered secondary again (section 8).
+Also resolved before registration: Ollama version, model digest and Python version are recorded at run
+start (section 3); the absorbing-failure refit reads the confirmatory files and is a registered secondary
+(section 8).
 
-Open items (owner decides before registration; designer's recommendation after each):
-1. **N** (section 9C): 275, 675, 1000 or 1500 tasks (4.4 / 10.9 / 16.1 / 24.1 GPU h). Recommendation: 1000.
-2. **Register knowing the smoke failed:** the branched smoke gave "Gain not clean" with both G1 and G2
-   failing (section 11), and the guardrail pass probabilities in section 9B are optimistic upper bounds.
-   Recommendation: register anyway; the failures are mostly small-n (24 stop-correct turns; 15 vs 13 wrong
-   actions), and section 9B shows G2 is the risk to watch.
-3. **Temperature 0.2 vs the spec's 0.** Recommendation: keep 0.2 (frozen code, every smoke, backstop); a
-   change now would invalidate the smoke-based power inputs.
-4. **D's "(reason)" clause vs H** (section 4). Recommendation: keep it and disclose; D's reason is part of the
-   deployable rule, and removing it now would change frozen D wording after the smokes. D vs H is
-   exploratory, so the clause does not touch a registered test.
-5. **External benchmark choice and ToolSandbox's "personal" license** (`docs/PLANNING.md` open questions 1
-   and 4). Recommendation: keep ToolSandbox as lead only if the owner accepts the license text; otherwise
-   tau2-bench (MIT). Exploratory either way.
-6. **Verdict-rule consequences:** an H2 gain with H1 failing reads "Kill rule" (precedence), and the G1
-   margin never binds (G1 is the ceiling test). Recommendation: keep both as written in the approved spec;
-   report H2 and the margin values beside the verdict regardless.
+Owner decisions (2026-11-21), each recorded here as decided:
+1. **N = 1000 tasks** (16.1 GPU h), from the options 275 / 675 / 1000 / 1500 (section 9C).
+2. **Register as drafted,** knowing the branched smoke gave "Gain not clean" with both G1 and G2 failing
+   (section 11) and that the guardrail pass probabilities in section 9B are optimistic upper bounds.
+3. **Temperature 0.2** (the frozen code and every smoke), not the spec's 0.
+4. **D's "(reason)" clause is kept** and disclosed (section 4); D vs H is exploratory.
+5. **Exploratory external benchmark: tau2-bench;** ToolSandbox is not used (section 11).
+6. **Verdict rules as in the spec:** precedence "Gain not clean" over "Kill rule" (so an H2 gain with H1
+   failing reads "Kill rule"), and G1 as registered (its margin never binds; the ceiling decides). H2 and
+   the guardrail values are reported beside the verdict regardless.
 
 ## 14. Deviations
 
