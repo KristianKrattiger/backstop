@@ -809,12 +809,110 @@ def test_a_resume_warns_when_the_server_or_digest_changed(tmp_path, monkeypatch,
     assert "CHANGED" in chr(10).join(lines_in(run.run_log_path(runs)))
 
 
-# ---- fix round 3: the runner lock ---------------------------------------------------------------------------------------------
 
-def write_lock(runs, pid, started="2026-01-01T00:00:00+00:00", raw=None):
-    os.makedirs(runs, exist_ok=True)
-    with open(run.lock_path(runs), "w", encoding="utf-8") as f:
-        f.write(raw if raw is not None else json.dumps({"pid": pid, "started": started}))
+
+# ---- the runner lock (fix round 4: an OS lock held for the runner's life) -----------------------------------------------------
+# RUNNER.lock is never deleted to reclaim it: the OS lock on it (msvcrt byte 0 / flock) is the only liveness signal, and
+# the OS drops it when the holder dies. Its content (pid, start time) is for display only.
+
+import contextlib
+import sys
+import time
+
+
+@contextlib.contextmanager
+def held(runs, pid=555, started="2026-02-03T04:05:06+00:00"):
+    """This process holds the lock (as a runner would) and its displayed content names `pid`."""
+    fd = run.acquire_lock(runs)
+    try:
+        run._write_lock_info(fd, pid=pid, started=started)
+        yield fd
+    finally:
+        run.release_lock(fd)
+
+
+HOLDER = r"""
+import os, sys
+sys.path.insert(0, sys.argv[1])
+from study import run
+fd = run.acquire_lock(sys.argv[2])
+print(os.getpid(), flush=True)
+sys.stdin.readline()  # hold the lock until told (a line) or killed
+run.release_lock(fd)
+print("released", flush=True)
+"""
+
+
+@pytest.fixture
+def holder(tmp_path):
+    """A real second process that takes the lock in tmp_path and holds it; yields (Popen, its os.getpid())."""
+    p = subprocess.Popen([sys.executable, "-X", "utf8", "-c", HOLDER, ROOT, str(tmp_path)], cwd=ROOT,
+                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        line = p.stdout.readline()
+        assert line.strip().isdigit(), p.stderr.read()
+        yield p, int(line)
+    finally:
+        if p.poll() is None:
+            p.kill()
+        p.wait(timeout=30)
+
+
+def acquire_eventually(runs, seconds=10):
+    """Windows releases a dead process's locks soon but not necessarily instantly; poll (still non-blocking)."""
+    t_end = time.time() + seconds
+    while True:
+        try:
+            return run.acquire_lock(runs)
+        except RuntimeError:
+            if time.time() > t_end:
+                raise
+            time.sleep(0.1)
+
+
+def test_another_process_holding_the_lock_blocks_acquire_status_launch_and_run(tmp_path, holder, monkeypatch, capsys):
+    runs, (p, pid) = str(tmp_path), holder
+    with pytest.raises(RuntimeError, match=rf"already running \(pid {pid}"):
+        run.acquire_lock(runs)
+    assert run.lock_state(runs) == ("held", run.read_lock(runs)) and run.read_lock(runs)["pid"] == pid
+    run.cmd_status(args(limit=1), runs=runs, alive=lambda x: False)  # liveness is not taken from the pid
+    assert f"lock: held by pid {pid}" in capsys.readouterr().out
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("spawned"))
+    with pytest.raises(RuntimeError, match=rf"already running.*{pid}"):
+        run.cmd_launch(args(), runs=runs, alive=lambda x: False)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    with pytest.raises(RuntimeError, match=rf"already running.*{pid}"):
+        run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert all_keys(tmp_path) == [] and p.poll() is None
+    p.stdin.write("\n")
+    p.stdin.flush()
+    assert p.stdout.readline().strip() == "released" and p.wait(timeout=30) == 0
+    run.release_lock(acquire_eventually(runs))  # released on the holder's normal exit path
+
+
+def test_the_lock_of_a_killed_holder_is_free_without_any_removal(tmp_path, holder, monkeypatch):
+    runs, (p, pid) = str(tmp_path), holder
+    removed = []
+    monkeypatch.setattr(os, "remove", lambda *a, **k: removed.append(a))
+    monkeypatch.setattr(os, "unlink", lambda *a, **k: removed.append(a))
+    p.kill()
+    p.wait(timeout=30)
+    fd = acquire_eventually(runs)
+    try:
+        assert run.read_lock(runs)["pid"] == os.getpid() and run.lock_state(runs)[0] == "held"
+    finally:
+        run.release_lock(fd)
+    assert removed == [] and os.path.exists(run.lock_path(runs))  # the file is kept, never deleted to reclaim it
+    assert run.lock_state(runs)[0] == "free"
+
+
+def test_a_second_process_can_not_take_the_lock_this_process_holds(tmp_path):
+    runs = str(tmp_path)
+    with held(runs, pid=os.getpid()):
+        r = subprocess.run([sys.executable, "-X", "utf8", "-c", HOLDER, ROOT, runs], cwd=ROOT, input="\n",
+                           capture_output=True, text=True, timeout=60)
+        assert r.returncode != 0 and "already running" in r.stderr and str(os.getpid()) in r.stderr
+        assert run.lock_state(runs)[0] == "held"
 
 
 def test_lock_path_and_content_while_running(tmp_path, monkeypatch):
@@ -824,13 +922,12 @@ def test_lock_path_and_content_while_running(tmp_path, monkeypatch):
 
     def chat(model, messages, tools, seed):
         if not seen:
-            with open(run.lock_path(runs), encoding="utf-8") as f:
-                seen.update(json.load(f))
+            seen.update(run.read_lock(runs), state=run.lock_state(runs)[0])
         return det_chat(model, messages, tools, seed)
 
     run.cmd_run(args(limit=1), runs=runs, chat=chat)
-    assert seen["pid"] == os.getpid() and seen["started"]
-    assert not os.path.exists(run.lock_path(runs))
+    assert seen["pid"] == os.getpid() and seen["started"] and seen["state"] == "held"
+    assert run.lock_state(runs)[0] == "free"
 
 
 def test_a_second_cmd_run_while_the_first_holds_the_lock_refuses(tmp_path, monkeypatch):
@@ -844,113 +941,169 @@ def test_a_second_cmd_run_while_the_first_holds_the_lock_refuses(tmp_path, monke
                 outcome["second"] = "ran"
             except RuntimeError as e:
                 outcome["second"] = str(e)
+            outcome["after"] = run.lock_state(runs)[0]
         return det_chat(model, messages, tools, seed)
 
     run.cmd_run(args(limit=1), runs=runs, chat=chat)
     assert "already running" in outcome["second"] and str(os.getpid()) in outcome["second"]
-    assert len(all_keys(tmp_path)) == 4  # the first run was undisturbed (and the lock was not removed by the second)
+    assert outcome["after"] == "held"  # the refusal did not release or disturb the first runner's lock
+    assert len(all_keys(tmp_path)) == 4
+
+
+def test_the_old_stale_remover_race_can_not_put_two_runners_through(tmp_path, monkeypatch):
+    """Round-3 race: two starters both read a lock naming a dead pid; A reclaims it, B then deleted A's live lock and
+    took its own. Now a lock file whose content names a dead pid is just reused (never removed), and while A holds the
+    OS lock, B refuses whatever the content says or whatever pid_alive answers."""
+    runs = str(tmp_path)
+    os.makedirs(runs, exist_ok=True)
+    with open(run.lock_path(runs), "w", encoding="utf-8") as f:
+        f.write("\n" + json.dumps({"pid": 424242, "started": "2026-01-01T00:00:00+00:00"}))
+    monkeypatch.setattr(run, "pid_alive", lambda pid: False)
+    a = run.acquire_lock(runs)  # A
+    try:
+        assert run.read_lock(runs)["pid"] == os.getpid()
+        with pytest.raises(RuntimeError, match="already running"):
+            run.acquire_lock(runs)  # B, while A is alive
+        run._write_lock_info(a, pid=424242)  # even if the displayed pid is dead, B still refuses
+        with pytest.raises(RuntimeError, match="already running"):
+            run.acquire_lock(runs)
+        assert run.lock_state(runs)[0] == "held"
+    finally:
+        run.release_lock(a)
 
 
 def test_refusal_comes_before_load_tasks_check_ollama_or_any_write(tmp_path, monkeypatch):
     runs, checked = str(tmp_path), []
-    write_lock(runs, 555)
-    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 555)
     monkeypatch.setattr(run, "check_ollama", checked.append)
-    before = sorted(os.listdir(runs))
-    with pytest.raises(RuntimeError, match=r"already running.*555"):
-        run.cmd_run(args(pool=str(tmp_path / "no_such_pool.jsonl")), runs=runs, chat=det_chat)
-    assert checked == [] and sorted(os.listdir(runs)) == before
-    assert json.load(open(run.lock_path(runs), encoding="utf-8"))["pid"] == 555  # the other runner's lock untouched
+    with held(runs, pid=555):
+        before = sorted(os.listdir(runs))
+        with pytest.raises(RuntimeError, match=r"already running.*555"):
+            run.cmd_run(args(pool=str(tmp_path / "no_such_pool.jsonl")), runs=runs, chat=det_chat)
+        assert checked == [] and sorted(os.listdir(runs)) == before
+        assert run.read_lock(runs)["pid"] == 555 and run.lock_state(runs)[0] == "held"  # the holder's lock untouched
 
 
-def test_a_stale_lock_is_removed_logged_and_the_run_proceeds(tmp_path, monkeypatch):
+def test_a_left_over_lock_file_does_not_block_and_is_not_removed(tmp_path, monkeypatch, capsys):
     runs = str(tmp_path)
-    write_lock(runs, 424242)
-    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == os.getpid())
+    os.makedirs(runs, exist_ok=True)
+    with open(run.lock_path(runs), "w", encoding="utf-8") as f:
+        f.write("\n" + json.dumps({"pid": os.getpid(), "started": "x"}))  # even a live pid in the content
     monkeypatch.setattr(run, "check_ollama", lambda m: None)
     run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
-    assert len(all_keys(tmp_path)) == 4 and not os.path.exists(run.lock_path(runs))
-    assert any("stale lock from pid 424242 removed" in x for x in lines_in(run.run_log_path(runs)))
+    assert len(all_keys(tmp_path)) == 4 and os.path.exists(run.lock_path(runs))
+    assert not any("stale" in x for x in lines_in(run.run_log_path(runs)))
 
 
-def test_a_stale_lock_is_still_taken_exclusively(tmp_path, monkeypatch):
-    """After removing a stale lock the retry is O_EXCL again: if another process wins the race, this one refuses."""
+def test_partial_or_unreadable_lock_content_wedges_nothing(tmp_path, monkeypatch, capsys):
     runs = str(tmp_path)
-    write_lock(runs, 424242)
-    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 777)
-    real_remove = os.remove
+    for raw in ("", "\n", "\n{\"pid\": 12", "garbage", "\n[1, 2]", "\n{\"started\": \"t\"}"):
+        with open(run.lock_path(runs), "w") as f:
+            f.write(raw)
+        assert run.lock_state(runs)[0] == "free"
+        run.cmd_status(args(limit=1), runs=runs, alive=lambda x: False)
+        assert "lock: free" in capsys.readouterr().out
+        fd = run.acquire_lock(runs)
+        try:
+            os.ftruncate(fd, 1 + len(raw) // 2)  # as if the holder's write of its content stopped half way
+            assert run.lock_state(runs)[0] == "held"
+            run.cmd_status(args(limit=1), runs=runs, alive=lambda x: False)
+            assert "lock: held by pid ?" in capsys.readouterr().out
+            with pytest.raises(RuntimeError, match="already running"):
+                run.acquire_lock(runs)
+        finally:
+            run.release_lock(fd)
 
-    def remove_then_lose_the_race(path):
-        real_remove(path)
-        write_lock(runs, 777)  # another runner takes the lock between our removal and our retry
 
-    monkeypatch.setattr(os, "remove", remove_then_lose_the_race)
-    with pytest.raises(RuntimeError, match=r"already running.*777"):
-        run.acquire_lock(runs, say=lambda m: None)
-
-
-def test_a_lock_that_is_not_ours_is_never_released_by_us(tmp_path):
+def test_a_failed_content_write_releases_the_lock(tmp_path, monkeypatch):
     runs = str(tmp_path)
-    write_lock(runs, 555)
-    run.release_lock(runs)
-    assert os.path.exists(run.lock_path(runs))
-    write_lock(runs, os.getpid())
-    run.release_lock(runs)
-    assert not os.path.exists(run.lock_path(runs))
-    run.release_lock(runs)  # releasing nothing is fine
+
+    def fail(fd, **kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(run, "_write_lock_info", fail)
+    with pytest.raises(OSError, match="disk full"):
+        run.acquire_lock(runs)
+    assert run.lock_state(runs)[0] == "free"
+    monkeypatch.undo()
+    run.release_lock(run.acquire_lock(runs))
 
 
-def test_an_unreadable_lock_is_held_while_fresh_and_stale_when_old(tmp_path, monkeypatch):
+def test_lock_readers_treat_os_errors_as_unknown(tmp_path, monkeypatch, capsys):
     runs = str(tmp_path)
-    monkeypatch.setattr(run, "pid_alive", lambda pid: False)
-    write_lock(runs, 0, raw="")  # the holder created it a moment ago and has not written its pid yet
-    with pytest.raises(RuntimeError, match="already running|being written"):
-        run.acquire_lock(runs, say=lambda m: None)
-    old = os.path.getmtime(run.lock_path(runs)) - 3600
-    os.utime(run.lock_path(runs), (old, old))
-    msgs = []
-    run.acquire_lock(runs, say=msgs.append)
-    assert any("stale lock" in m for m in msgs) and run.read_lock(runs)["pid"] == os.getpid()
-    run.release_lock(runs)
+    os.makedirs(run.lock_path(runs))  # a directory where the lock file should be: open fails (PermissionError on nt)
+    assert run.read_lock(runs) == {}
+    assert run.lock_state(runs)[0] == "unknown"
+    run.cmd_status(args(limit=1), runs=runs, alive=lambda x: False)
+    assert "lock: unknown" in capsys.readouterr().out
+    real_open = os.open
+
+    def denied(path, *a, **k):
+        if os.path.basename(path) == "RUNNER.lock":
+            raise PermissionError(13, "denied", path)
+        return real_open(path, *a, **k)
+
+    os.rmdir(run.lock_path(runs))
+    open(run.lock_path(runs), "w").close()
+    monkeypatch.setattr(os, "open", denied)
+    assert run.lock_state(runs)[0] == "unknown"
+    run.cmd_status(args(limit=1), runs=runs, alive=lambda x: False)
+    assert "lock: unknown" in capsys.readouterr().out
+
+    class P:
+        pid = 1
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: P())
+    run.cmd_launch(args(), runs=runs, alive=lambda x: False)  # unknown does not crash launch; the child decides
 
 
 def test_lock_released_on_normal_exit_and_on_exceptions(tmp_path, monkeypatch):
     runs = str(tmp_path)
     monkeypatch.setattr(run, "check_ollama", lambda m: None)
+
+    def free():
+        return run.lock_state(runs)[0] == "free" and os.path.exists(run.lock_path(runs))
+
     run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
-    assert not os.path.exists(run.lock_path(runs))
+    assert free()
     with pytest.raises(FileExistsError):  # run files exist, no --resume
         run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
-    assert not os.path.exists(run.lock_path(runs))
+    assert free()
 
     def boom(model, messages, tools, seed):
         raise KeyboardInterrupt
 
     with pytest.raises(KeyboardInterrupt):
         run.cmd_run(args(limit=2, resume=True), runs=runs, chat=boom)
-    assert not os.path.exists(run.lock_path(runs))
+    assert free()
     monkeypatch.setattr(run, "check_ollama", lambda m: 1 / 0)  # even a failure before the run itself
     with pytest.raises(ZeroDivisionError):
         run.cmd_run(args(limit=2, resume=True), runs=runs, chat=det_chat)
-    assert not os.path.exists(run.lock_path(runs))
+    assert free()
     with pytest.raises(FileNotFoundError):
         run.cmd_run(args(pool=str(tmp_path / "nope.jsonl")), runs=runs, chat=det_chat)
-    assert not os.path.exists(run.lock_path(runs))
+    assert free()
 
 
-def test_cmd_launch_refuses_up_front_when_a_live_lock_exists(tmp_path, monkeypatch):
+def test_release_frees_only_our_handle_and_tolerates_a_second_call(tmp_path):
     runs = str(tmp_path)
-    write_lock(runs, 555)
+    fd = run.acquire_lock(runs)
+    run.release_lock(fd)
+    run.release_lock(fd)  # already closed: no error
+    assert run.lock_state(runs)[0] == "free"
+
+
+def test_cmd_launch_refuses_up_front_when_the_lock_is_held(tmp_path, monkeypatch):
+    runs = str(tmp_path)
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("spawned"))
-    with pytest.raises(RuntimeError, match=r"already running.*555"):
-        run.cmd_launch(args(), runs=runs, alive=lambda pid: pid == 555)
-    write_lock(runs, 424242)  # a stale lock does not block a launch (the child removes it)
+    with held(runs, pid=555):
+        with pytest.raises(RuntimeError, match=r"already running.*555"):
+            run.cmd_launch(args(), runs=runs, alive=lambda pid: False)
 
     class P:
         pid = 1
 
     monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: P())
-    run.cmd_launch(args(), runs=runs, alive=lambda pid: False)
+    run.cmd_launch(args(), runs=runs, alive=lambda pid: pid == 555)  # free lock naming a live pid: not a runner
 
 
 def test_the_pre_spawn_record_names_the_launcher_not_none(tmp_path, monkeypatch):
@@ -961,11 +1114,13 @@ def test_the_pre_spawn_record_names_the_launcher_not_none(tmp_path, monkeypatch)
 
     def popen(cmd, **kw):
         seen.update(run.load_state(runs))
+        seen["lock"] = run.lock_state(runs)[0]
         return P()
 
     monkeypatch.setattr(subprocess, "Popen", popen)
     run.cmd_launch(args(), runs=runs)
     assert seen["state"] == "launched" and seen["pid"] == os.getpid()
+    assert seen["lock"] == "free"  # the launcher never takes the lock; the child does
     assert run.load_state(runs)["pid"] == 4242  # replaced by Popen's pid once spawned
 
 
@@ -992,33 +1147,44 @@ def test_reentrant_launch_or_run_during_spawn_is_refused(tmp_path, monkeypatch):
     assert all_keys(tmp_path) == [] and not os.path.exists(run.lock_path(runs))
 
 
-def test_status_shows_the_lock_holder(tmp_path, capsys):
+def test_status_shows_the_holder_from_the_file_and_held_or_free_from_the_os(tmp_path, capsys):
     runs = str(tmp_path)
     run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: False)
-    assert "lock: none" in capsys.readouterr().out
-    write_lock(runs, 555, started="2026-02-03T04:05:06+00:00")
-    run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: pid == 555)
+    assert "lock: free" in capsys.readouterr().out
+    with held(runs, pid=555):
+        run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: False)  # pid_alive says dead: irrelevant
+        out = capsys.readouterr().out
+        assert "lock: held by pid 555" in out and "2026-02-03T04:05:06" in out
+    run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: True)  # pid_alive says alive: irrelevant
     out = capsys.readouterr().out
-    assert "lock: held by pid 555" in out and "2026-02-03T04:05:06" in out and "stale" not in out
-    run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: False)
-    out = capsys.readouterr().out
-    assert "pid 555" in out and "stale" in out
+    assert "lock: free" in out and "held by" not in out and "555" in out  # last holder shown for information
+    fd = run.acquire_lock(runs)
+    try:
+        os.ftruncate(fd, 0)  # content without 'pid' or 'started': .get, no KeyError
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.write(fd, b"\n{}")
+        run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: False)
+        assert "lock: held by pid ? since ?" in capsys.readouterr().out
+    finally:
+        run.release_lock(fd)
 
 
-def test_resume_does_not_relaunch_while_a_live_lock_exists(tmp_path):
+def test_resume_does_not_relaunch_while_the_lock_is_held(tmp_path):
     runs, launched = str(tmp_path), []
-    write_lock(runs, 555)
     run.save_state(runs, dict(pool=POOL, models=[MODEL], arms=list(ARMS_D), seeds=[1], limit=None, pid=0))
-    run.cmd_resume(args(), runs=runs, launcher=lambda a, r: launched.append(1), alive=lambda pid: pid == 555)
+    with held(runs, pid=555):
+        run.cmd_resume(args(), runs=runs, launcher=lambda a, r: launched.append(1), alive=lambda pid: False)
     assert launched == []
+    run.cmd_resume(args(), runs=runs, launcher=lambda a, r: launched.append(1), alive=lambda pid: pid == 555)
+    assert launched == [1]  # free lock (content naming a live pid does not count) and a dead status pid: relaunch
 
 
-def test_launcher_spawned_child_refuses_when_a_live_lock_exists(tmp_path, monkeypatch):
+def test_launcher_spawned_child_refuses_when_the_lock_is_held(tmp_path, monkeypatch):
     runs = str(tmp_path)
-    write_lock(runs, 555)
     monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 555)
     monkeypatch.setattr(run, "check_ollama", lambda m: None)
     run.save_state(runs, dict(state="launched", pid=555))
-    with pytest.raises(RuntimeError, match="already running"):
-        run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
+    with held(runs, pid=555):
+        with pytest.raises(RuntimeError, match="already running"):
+            run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
     assert all_keys(tmp_path) == []

@@ -472,7 +472,7 @@ simulator `adapters/bfcl/vendor/bfcl/sim/*.py`, `tests/test_*.py`, `SOURCES.md`,
 - `study/hashes.py` 0410debfcd50b4f86908adb945023bb977c3d248cc8122db527554d2bc4938de
 - `study/margins.py` bacf889204cadc2c5762079074e1136f58355b83401d9df599f9e49be0b4a246
 - `study/power.py` 17986a9bc0c86d265fc64f9d594a4812a65a9b6441180cf9924747c023d4fc68
-- `study/run.py` e8404ad3fc75799e1253005771bd2ba9833cb3948430d3f20a09e06b9f5fa7b7
+- `study/run.py` ae7f56802c387d9a63d6f170ef4a73c8ab217062cfa8e1f4492feac8d645e90f
 - `study/runlib.py` dda32a6c74dcada1c347e210c5fc989c2c10ae072fd6e1da06abb10102354d70
 - `study/seeds.py` 5bbd4d49bc2797c87035098ef95a3c080f6001bfeff59247b974776594e144d4
 - `study/smoke.py` d284d3e527886e4702570df42e80bf3b5d5c3dc4593f99abc007b89da8b82462
@@ -488,7 +488,7 @@ simulator `adapters/bfcl/vendor/bfcl/sim/*.py`, `tests/test_*.py`, `SOURCES.md`,
 - `tests/test_loop.py` 5fb3f1401d02ac92fa70babf637d68ca3557e7c24e5b44af1e50ea41b404b21e
 - `tests/test_mix_calibration.py` 7842b72071b097a72e4b309e8e288e53c9a2de02348ba3a82910adfc613d7d00
 - `tests/test_pool.py` 1c49454f76eb067ddb4f7473be41c3e7be9275386b66f2c9ae11689981fec141
-- `tests/test_run.py` a5a7b6ffb62970dd34089fc982381b986ee41ecfc08d72194b02b52ea8525453
+- `tests/test_run.py` 2ee9b7e9618b77a9b0086235cf0beeb7e8e6ac2073827b315246a9b636271af1
 - `tests/test_smoke.py` 7917eeeb9bc7c8cfe306828f3ef71c0d5937605218db40f0710db90b4c024cdb
 - `tests/test_smoke_report.py` aef60507d20e8a780073e762ea695558707106ab36c390c395b72684c9cd317c
 - `tests/test_vendor.py` 61d9722b0c3bb29daf4e048e69f3fbae6e6fb1ef73b4fc4528cf85fabcb012ee
