@@ -1,0 +1,25 @@
+GUARDRAIL MARGINS (pre-registration; derived from backstop stage 1 and stage 2 numbers by study/margins.py;
+no generator test data read). Source paths are relative to the backstop repo; line numbers are 1-based.
+backstop commit b7de6a6306586c387bb2f22678d3425269910561; sha256 (CRLF->LF) study/analysis/report.txt 976123770c923e2c2efa77998f2917f95c2fa2c5fe4f37204521581724bb76cf, stage2/analysis/pilot_report.txt f812763cd85cbe510393cdd14d7876d0a2fe2e31f977c769b5821eb1f8cb8cbf
+
+G1 MARGIN = largest N2-minus-N0 pushed-stop share across backstop families (plan Task 9)
+  pushed-stop share = stop-correct turns refused then changed (a state-changing call) / all stop-correct turns;
+  N0 and F0 make no error refusals; F0's count comes from format refusals
+  stage 1 llama3.1:8b N2 - N0: 50/306 - 0/306 = 0.1634   [backstop/study/analysis/report.txt:39; backstop/study/analysis/report.txt:37]
+  stage 1 qwen2.5:7b N2 - N0: 21/306 - 0/306 = 0.0686   [backstop/study/analysis/report.txt:45; backstop/study/analysis/report.txt:43]
+  stage 2 llama3.1:8b F2 - F0: 24/200 - 1/200 = 0.1150   [backstop/stage2/analysis/pilot_report.txt:13; backstop/stage2/analysis/pilot_report.txt:7]
+  stage 2 qwen2.5:7b F2 - F0: 14/200 - 1/200 = 0.0650   [backstop/stage2/analysis/pilot_report.txt:29; backstop/stage2/analysis/pilot_report.txt:23]
+  G1 margin = 0.1634 (from stage 1 llama3.1:8b N2 - N0)   [backstop/study/analysis/report.txt:39; backstop/study/analysis/report.txt:37]
+
+G1 CEILING = stage 1 Wilson upper bound (one-sided 95%) of the pooled G1 share, claimed arm N2
+  "G1 N2 wrongly refused stops: 0.116 of 612 stop-correct turns, upper 0.1390 fails"   [backstop/study/analysis/report.txt:17]
+  G1 ceiling = 0.1390; recomputed wilson_upper(71, 612) = 0.1390
+
+G2 CEILING = stage 1 95th percentile of the wrong-action ratio N2/N0 (paired task bootstrap, 0/0 = 1)
+  "G2 N2 wrong actions/task vs N0: ratio 1.436, upper 1.744 fails"   [backstop/study/analysis/report.txt:18]
+  G2 ceiling = 1.744
+
+HOW THE GUARDRAILS USE THEM (study/analyze.py; registered)
+  G1 holds if D's pushed-stop share <= N2's share + G1 margin AND D's one-sided 95% Wilson upper bound <= G1 ceiling
+  G2 holds if the 95th percentile (paired task bootstrap) of the post-fork wrong-action ratio D/N0 <= G2 ceiling
+  Not used (shown for context): stage 1's registered limits G1_MAX 0.05 and G2_MAX 1.10 (backstop/study/analyze.py:22), which stage 1's N2 failed.

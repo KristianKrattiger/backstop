@@ -21,38 +21,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "study"))
 sys.path.insert(0, HERE)
 import smoke_report as sr  # noqa: E402
+from stattests import binom_sf, fisher_one_sided, mcnemar_one_sided, wilson  # noqa: E402,F401  (moved to study/stattests.py)
 
 ALPHA_HOLM_FIRST = 0.025   # Holm with two primaries: the stricter of the two tests runs at 0.05/2
 H1_FLOOR = 0.24
 SIMS = 4000
-
-
-def wilson(k, n, z=1.959964):
-    if n == 0:
-        return (float("nan"), float("nan"))
-    p = k / n
-    d = 1 + z * z / n
-    c = (p + z * z / (2 * n)) / d
-    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / d
-    return (c - h, c + h)
-
-
-def binom_sf(k, n, p=0.5):
-    """P(X >= k), X ~ Bin(n, p)."""
-    return sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in range(k, n + 1))
-
-
-def mcnemar_one_sided(b, c):
-    """Exact one-sided McNemar p for b > c (b = treatment pass & reference fail)."""
-    n = b + c
-    return 1.0 if n == 0 else binom_sf(b, n)
-
-
-def fisher_one_sided(k1, n1, k2, n2):
-    """P(X >= k1) under the hypergeometric with margins fixed; tests rate1 > rate2."""
-    K, N = k1 + k2, n1 + n2
-    tot = math.comb(N, n1)
-    return sum(math.comb(K, x) * math.comb(N - K, n1 - x) for x in range(k1, min(K, n1) + 1)) / tot
 
 
 def any_refusal(rec):

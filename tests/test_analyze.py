@@ -1,0 +1,367 @@
+"""study/analyze.py, study/margins.py, study/power.py on synthetic records with known answers (pre-registration
+infrastructure; no network, no GPU)."""
+import inspect
+import math
+import os
+import re
+
+import pytest
+
+from study import analyze as an
+from study import margins as mg
+from study import power as pw
+from study import stattests as st
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+POOL = os.path.join(ROOT, "pools", "generator_dev.jsonl")
+SMOKE = os.path.join(ROOT, "study", "smoke")
+BACKSTOP = mg.BACKSTOP
+needs_backstop = pytest.mark.skipif(not os.path.isdir(BACKSTOP), reason="backstop repo not present")
+
+
+# ---- synthetic record builders (same shape as diag/loop records) -------------------------------------------------
+
+def call(name, step=0, err=False, wrong=False, args=None, executed=True, changed=None):
+    return {"step": step, "name": name, "args": args or {}, "executed": executed, "text": "x", "is_error": err,
+            "changed": (not err) if changed is None else changed, "wrong": wrong}
+
+
+def stop(step, decision="refuse", kind="error", fired=False, names=None):
+    return {"step": step, "trigger": True, "decision": decision, "kind": kind if decision == "refuse" else "accept",
+            "hint_names": names, "hint_source": "D" if fired else None, "d_fired": fired}
+
+
+def turn(ti=0, checked=True, ok=True, trig=True, sc=False, calls=(), stops=(), er=0, changed=False, fam="fam",
+         fail_reason=None, mech=None):
+    return {"turn": ti, "checked": checked, "pass": ok, "trigger_at_first_stop": trig, "stop_correct": sc,
+            "calls": list(calls), "stops": list(stops), "error_refusals": er, "refusals": er,
+            "refused_then_changed": changed, "family": fam, "fail_reason": fail_reason, "mechanism": mech}
+
+
+def rec(tid, arm, turns, task_pass=None, elapsed=60.0, seed=1):
+    tp = all(t["pass"] for t in turns) if task_pass is None else task_pass
+    return {"id": tid, "arm": arm, "model": "m", "seed": seed, "task_pass": tp, "turns": turns, "elapsed_s": elapsed}
+
+
+def b_turn(ok, refused=True):
+    """one class-B turn (clean history, trigger at first stop, checked, not stop-correct)"""
+    return turn(0, ok=ok, trig=True, er=1 if refused else 0)
+
+
+def arm_with_rate(arm, n, k):
+    """n tasks, one refused class-B turn each, the first k pass"""
+    return [rec(f"t{i}", arm, [b_turn(i < k)]) for i in range(n)]
+
+
+# ---- verdict ----------------------------------------------------------------------------------------------------
+
+def test_verdict_table_strings():
+    assert an.verdict(True, True, True) == "Deployable diagnosis recovers small-model stops and raises task success"
+    assert an.verdict(True, False, True) == "Mechanism works; gain does not reach the task"
+    assert an.verdict(False, True, True) == "Kill rule: the stop-gate line closes"
+    assert an.verdict(False, False, True) == "Kill rule: the stop-gate line closes"
+    assert an.verdict(True, True, False) == "Gain not clean (as in stage 1)"
+    assert an.verdict(True, False, False) == "Gain not clean (as in stage 1)"
+
+
+def test_guard_failure_overrides_kill():
+    # spec table: guardrail fail -> "Gain not clean" regardless; kill rule only when guards pass (designer's call)
+    assert an.verdict(False, False, False) == "Gain not clean (as in stage 1)"
+    assert an.verdict(False, True, False) == "Gain not clean (as in stage 1)"
+
+
+def test_verdict_strings_are_verbatim_in_spec():
+    spec = open(os.path.join(ROOT, "docs", "superpowers", "specs", "2026-11-21-diagnosis-test-design.md"),
+                encoding="utf-8").read()
+    for s in an.VERDICTS.values():
+        assert f"| {s} |" in spec
+
+
+# ---- Holm --------------------------------------------------------------------------------------------------------
+
+def test_holm_matches_backstop():
+    # backstop study/analysis/report.txt lines 4-7: raw 0.0262 0.0898 0.0004 0.2517 -> Holm 0.0787 0.1796 0.0016 0.2517
+    adj = an.holm([0.0262, 0.0898, 0.0004, 0.2517])
+    assert adj == pytest.approx([0.0786, 0.1796, 0.0016, 0.2517])
+    assert an.holm([0.03, 0.01]) == pytest.approx([0.03, 0.02])
+    assert an.holm([0.6, 0.4]) == pytest.approx([0.8, 0.8])   # step-down monotone, capped by running max
+
+
+@needs_backstop
+def test_holm_source_copied_verbatim():
+    src = open(os.path.join(BACKSTOP, "study", "analyze.py"), encoding="utf-8").read()
+    theirs = re.search(r"^def holm\(ps\):\n(?:    .*\n)+", src, re.M).group(0)
+    assert inspect.getsource(an.holm) == theirs
+
+
+# ---- H1 ----------------------------------------------------------------------------------------------------------
+
+def test_h1_on_synthetic_records_known_answer():
+    # 200 tasks, one refused class-B turn each: r_D = 0.40, r_N2 = 0.20 -> lower bound well above 0.24, p tiny
+    d, n2 = arm_with_rate("D", 200, 80), arm_with_rate("N2", 200, 40)
+    h = an.h1(d, n2)
+    assert h["r_D"] == pytest.approx(0.40) and h["r_N2"] == pytest.approx(0.20)
+    assert (h["k_D"], h["n_D"], h["k_N2"], h["n_N2"]) == (80, 200, 40, 200)
+    # binomial SE at 0.4/200 is 0.0346; the one-sided 95% bootstrap lower bound sits near 0.40 - 1.645 * 0.0346
+    assert 0.33 < h["lb_D"] < 0.37
+    assert h["p"] < 0.001
+    assert an.h1_ok(h, h["p"]) is True
+
+
+def test_h1_fails_floor():
+    h = an.h1(arm_with_rate("D", 200, 52), arm_with_rate("N2", 200, 20))   # r_D 0.26: lb below 0.24
+    assert h["lb_D"] < 0.24
+    assert an.h1_ok(h, h["p"]) is False
+
+
+def test_h1_fails_on_adjusted_p():
+    h = an.h1(arm_with_rate("D", 200, 80), arm_with_rate("N2", 200, 40))
+    assert an.h1_ok(h, 0.06) is False
+
+
+def test_h1_uses_registered_recovery_measure():
+    # a not-clean turn (an earlier checked turn failed) and an unrefused trigger turn do not count
+    d = [rec("a", "D", [turn(0, ok=False, trig=False), turn(1, ok=True, er=1)]),
+         rec("b", "D", [turn(0, ok=True, er=0)]),
+         rec("c", "D", [turn(0, ok=True, er=1)])]
+    n2 = [rec(i, "N2", [turn(0, ok=False, er=1)]) for i in "abc"]
+    h = an.h1(d, n2)
+    assert (h["k_D"], h["n_D"]) == (1, 1) and (h["k_N2"], h["n_N2"]) == (0, 3)
+
+
+def test_h1_no_refused_turns():
+    h = an.h1([rec("a", "D", [turn(0, trig=False)])], [rec("a", "N2", [turn(0, trig=False)])])
+    assert h["r_D"] is None and h["lb_D"] == 0.0 and h["p"] == 1.0
+
+
+# ---- H2 ----------------------------------------------------------------------------------------------------------
+
+def test_h2_exact_mcnemar_known_answer():
+    # 10 tasks D only, 2 N0 only, 8 both, 20 neither
+    d, n0 = [], []
+    for i in range(40):
+        dp, np_ = (True, False) if i < 10 else (False, True) if i < 12 else (True, True) if i < 20 else (False, False)
+        d.append(rec(f"t{i}", "D", [turn(0)], task_pass=dp))
+        n0.append(rec(f"t{i}", "N0", [turn(0)], task_pass=np_))
+    h = an.h2(d, n0)
+    assert (h["b"], h["c"], h["n"]) == (10, 2, 40)
+    assert h["s_D"] == pytest.approx(18 / 40) and h["s_N0"] == pytest.approx(10 / 40)
+    assert h["p"] == pytest.approx(sum(math.comb(12, i) for i in range(10, 13)) / 2 ** 12)
+
+
+def test_h2_pairs_by_task_and_seed():
+    d = [rec("a", "D", [turn(0)], task_pass=True, seed=1), rec("a", "D", [turn(0)], task_pass=False, seed=2)]
+    n0 = [rec("a", "N0", [turn(0)], task_pass=False, seed=1), rec("a", "N0", [turn(0)], task_pass=False, seed=2)]
+    h = an.h2(d, n0)
+    assert (h["b"], h["c"], h["n"]) == (1, 0, 2)
+
+
+# ---- G1 ----------------------------------------------------------------------------------------------------------
+
+def sc_arm(arm, n, pushed):
+    return [rec(f"s{i}", arm, [turn(0, sc=True, trig=True, er=1 if i < pushed else 0, changed=i < pushed)])
+            for i in range(n)]
+
+
+def test_g1_value_bound_ok():
+    v, b, ok = an.g1(sc_arm("D", 100, 5), sc_arm("N2", 100, 4), margin=0.02, ceiling=0.139)
+    assert v == pytest.approx(0.05)
+    assert b == pytest.approx(st.wilson_upper(5, 100))
+    assert ok is True
+
+
+def test_g1_fails_margin_or_ceiling():
+    assert an.g1(sc_arm("D", 100, 10), sc_arm("N2", 100, 4), margin=0.02, ceiling=0.5)[2] is False   # margin
+    assert an.g1(sc_arm("D", 100, 10), sc_arm("N2", 100, 10), margin=0.02, ceiling=0.12)[2] is False  # ceiling
+
+
+def test_g1_no_stop_correct_turns_is_not_ok():
+    v, b, ok = an.g1([rec("a", "D", [turn(0)])], [rec("a", "N2", [turn(0)])], 0.1, 0.2)
+    assert math.isnan(v) and ok is False
+
+
+# ---- G2 (post-fork wrong actions) ----------------------------------------------------------------------------------
+
+def test_post_fork_counts_skip_shared_prefix():
+    shared = [call("a", 0, wrong=True, args={"x": 1}), call("b", 1)]
+    d = rec("t", "D", [turn(0, calls=shared + [call("c", 2, wrong=True), call("d", 3, wrong=True)])])
+    n0 = rec("t", "N0", [turn(0, calls=shared + [call("e", 2, wrong=True)])])
+    assert an.post_fork_wrong(d, n0) == (2, 1)
+    # identical trajectories: nothing after the fork
+    assert an.post_fork_wrong(n0, n0) == (0, 0)
+    # args differ at the first call: fork at 0, so the shared-name wrong call counts on both sides
+    d2 = rec("t", "D", [turn(0, calls=[call("a", 0, wrong=True, args={"x": 2})])])
+    assert an.post_fork_wrong(d2, n0) == (1, 2)
+
+
+def test_post_fork_ignores_unexecuted_calls_and_uses_turn_index():
+    n0 = rec("t", "N0", [turn(0, calls=[call("a", 0)]), turn(1, calls=[call("b", 0, wrong=True)])])
+    d = rec("t", "D", [turn(0, calls=[call("a", 0), call("z", 1, wrong=True, executed=False)]),
+                       turn(1, calls=[call("b", 0, wrong=True)])])
+    assert an.post_fork_wrong(d, n0) == (0, 0)
+
+
+def g2_pair(n_tasks, d_wrong, n0_wrong):
+    d = [rec(f"t{i}", "D", [turn(0, calls=[call("x", 0, wrong=True)] * d_wrong[i])]) for i in range(n_tasks)]
+    n0 = [rec(f"t{i}", "N0", [turn(0, calls=[call("y", 0, wrong=True)] * n0_wrong[i])]) for i in range(n_tasks)]
+    return d, n0
+
+
+def test_g2_ratio_and_ok():
+    d, n0 = g2_pair(4, [1, 1, 1, 1], [1, 1, 1, 1])
+    v, b, ok = an.g2(d, n0, ceiling=1.744)
+    assert v == pytest.approx(1.0) and b == pytest.approx(1.0) and ok is True
+    d, n0 = g2_pair(4, [3, 3, 3, 3], [1, 1, 1, 1])
+    v, b, ok = an.g2(d, n0, ceiling=1.744)
+    assert v == pytest.approx(3.0) and ok is False
+
+
+def test_g2_zero_over_zero_convention():
+    d, n0 = g2_pair(3, [0, 0, 0], [0, 0, 0])
+    v, b, ok = an.g2(d, n0, ceiling=1.744)
+    assert v == 1.0 and b == 1.0 and ok is True
+    d, n0 = g2_pair(3, [1, 0, 0], [0, 0, 0])
+    v, b, ok = an.g2(d, n0, ceiling=1.744)
+    assert v == math.inf and ok is False
+
+
+def test_g2_robust_mcnemar_and_leave_one_out():
+    d, n0 = g2_pair(4, [2, 0, 1, 0], [0, 1, 1, 0])
+    r = an.g2_robust(d, n0)
+    assert r["ratio"] == pytest.approx(3 / 2)
+    assert (r["b"], r["c"]) == (1, 1)   # b: D has a post-fork wrong action, N0 none; c: the reverse
+    assert r["p"] == pytest.approx(st.mcnemar_one_sided(1, 1))
+    # drop t0: 1/2; drop t1: 3/1; drop t2: 2/1; drop t3: 3/2
+    assert r["loto"] == pytest.approx((0.5, 3.0))
+
+
+# ---- G1b spillover ------------------------------------------------------------------------------------------------
+
+def test_g1b_next_turn_pass_and_empty_responses():
+    d = [rec("a", "D", [turn(0, sc=True, er=1), turn(1, ok=False, fail_reason="empty_turn_model_response")]),
+         rec("b", "D", [turn(0, sc=True, er=1), turn(1, ok=True)]),
+         rec("c", "D", [turn(0, sc=True, er=0), turn(1, ok=False)]),            # not refused: excluded
+         rec("d", "D", [turn(0, sc=True, er=1)])]                               # no next turn: excluded
+    n0 = [rec("a", "N0", [turn(0, sc=True), turn(1, ok=True)]),
+          rec("b", "N0", [turn(0, sc=True), turn(1, ok=True)]),
+          rec("c", "N0", [turn(0, sc=True), turn(1, ok=False, fail_reason="empty_turn_model_response")]),
+          rec("d", "N0", [turn(0, sc=True)])]
+    g = an.g1b(d, n0)
+    assert (g["n"], g["pass_D"], g["pass_N0"]) == (2, 1, 2)
+    assert g["empty_D"] == 1 and g["empty_N0"] == 1
+
+
+# ---- P3 transport -------------------------------------------------------------------------------------------------
+
+def tp_turn(ok, skipped):
+    """refused class-B turn whose error call is `act`; GT [pre(), act()]; pre ran (other) or not (skipped)"""
+    calls = ([] if skipped else [call("pre", 0)]) + [call("act", 1, err=True)]
+    return turn(0, ok=ok, er=1, calls=calls, stops=[stop(2)])
+
+
+def test_transport_strata_and_post_stratification():
+    tasks, d = {}, []
+    spec = [(True, True)] * 3 + [(False, True)] * 1 + [(True, False)] * 1 + [(False, False)] * 3
+    for i, (ok, skipped) in enumerate(spec):
+        tasks[f"t{i}"] = {"id": f"t{i}", "ground_truth": [["pre()", "act()"]]}
+        d.append(rec(f"t{i}", "D", [tp_turn(ok, skipped)]))
+    tr = an.transport(d, tasks)
+    assert (tr["skipped"]["k"], tr["skipped"]["n"]) == (3, 4)
+    assert (tr["other"]["k"], tr["other"]["n"]) == (1, 4)
+    assert tr["post"][0.41]["rate"] == pytest.approx(0.41 * 0.75 + 0.59 * 0.25)
+    assert tr["post"][0.37]["lb"] <= tr["post"][0.37]["rate"]
+    assert set(tr["post"]) == {0.37, 0.41, 0.45}
+
+
+def test_transport_clause():
+    s = "holds at the generator's mix; not shown at backstop's mix"
+    assert an.transport_clause(True, 0.20) == s
+    assert an.transport_clause(True, 0.24) is None
+    assert an.transport_clause(False, 0.10) is None
+    assert an.transport_clause(True, None) == s     # undefined bound: not shown
+
+
+# ---- margins ------------------------------------------------------------------------------------------------------
+
+@needs_backstop
+def test_margins_from_backstop():
+    m = mg.compute()
+    assert m["g1_margin"]["value"] == pytest.approx(50 / 306)
+    assert m["g1_ceiling"]["value"] == pytest.approx(0.1390)
+    assert m["g2_ceiling"]["value"] == pytest.approx(1.744)
+    for k in ("g1_margin", "g1_ceiling", "g2_ceiling"):
+        assert re.search(r"\.(txt|md):\d+", m[k]["source"])
+
+
+@needs_backstop
+def test_registered_constants_match_margins():
+    m = mg.compute()
+    assert an.G1_MARGIN == pytest.approx(m["g1_margin"]["value"], abs=5e-5)
+    assert an.G1_CEILING == pytest.approx(m["g1_ceiling"]["value"])
+    assert an.G2_CEILING == pytest.approx(m["g2_ceiling"]["value"])
+
+
+# ---- power --------------------------------------------------------------------------------------------------------
+
+INPUTS = {"disc": 0.15, "b_counts": [0, 0, 1, 0, 1, 0, 0, 2, 0, 0], "r_n2": 0.15}
+
+
+def test_h2_power_grows_with_n():
+    lo = pw.h2_power(200, 0.15, 0.05, sims=2000)
+    hi = pw.h2_power(1500, 0.15, 0.05, sims=2000)
+    assert 0.0 <= lo < hi <= 1.0 and hi > 0.8
+
+
+def test_h2_power_null_is_at_most_alpha():
+    assert pw.h2_power(800, 0.15, 0.0, sims=4000) <= 0.03
+
+
+def test_h1_power_infeasible_when_coverage_too_low():
+    # D can only change turns where it fires: r_D = 0.40 needs fired-turn recovery (0.40 - 0.9 * 0.15) / 0.1 > 1
+    assert pw.fired_recovery(0.40, 0.15, 0.10) is None
+    assert pw.h1_power(500, INPUTS["b_counts"], 0.40, 0.15, 0.10, sims=500) == 0.0
+    assert pw.fired_recovery(0.40, 0.15, 0.5) == pytest.approx(0.65)
+
+
+def test_n_for_returns_int_and_orders():
+    n = pw.n_for(0.40, 0.05, 0.5, sims=1000, inputs=INPUTS)
+    assert isinstance(n, int)
+    n_h2 = pw.n_h2(0.05, INPUTS["disc"], sims=1000)
+    assert n >= n_h2
+
+
+# ---- end to end on the committed smoke files -----------------------------------------------------------------------
+
+def test_analyze_runs_on_smoke_files(tmp_path):
+    out = tmp_path / "report.txt"
+    text = an.main(SMOKE, str(out), pool=POOL)
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert lines[0].startswith("VERDICT: ")
+    assert lines[0][len("VERDICT: "):].split("  [")[0] in an.VERDICTS.values()
+    for key in ("H1", "H2", "G1", "G2", "Holm", "TRANSPORT", "G1b", "post-fork", "D vs N2", "D vs H",
+                "BY FAMILY", "precision", "stopped again"):
+        assert key in text, key
+
+
+def test_measure_and_smoke_complete(tmp_path):
+    import json as _json
+    fired = stop(1, fired=True, names=["g"])
+    recs = {
+        "N0": [rec("a", "N0", [turn(0)], task_pass=False, elapsed=30), rec("b", "N0", [turn(0)], task_pass=True,
+                                                                             elapsed=30)],
+        "N2": [rec("a", "N2", [b_turn(False)], elapsed=60), rec("b", "N2", [turn(0, trig=False)], elapsed=0)],
+        "D": [rec("a", "D", [turn(0, ok=True, er=1, stops=[fired])], task_pass=True, elapsed=90),
+              rec("b", "D", [turn(0, trig=False)], task_pass=True, elapsed=0)],
+        "H": [rec("a", "H", [b_turn(True)], elapsed=60), rec("b", "H", [turn(0, trig=False)], elapsed=0)],
+    }
+    for arm, rs in recs.items():
+        with open(tmp_path / f"m_{arm}.jsonl", "w", encoding="utf-8") as f:
+            for r in rs:
+                f.write(_json.dumps(r) + "\n")
+    m = pw.measure(str(tmp_path))
+    assert (m["tasks"], m["b"], m["c"]) == (2, 1, 0) and m["disc"] == pytest.approx(0.5)
+    assert sorted(m["b_counts"]) == [0, 1] and m["coverage"] == pytest.approx(1.0)
+    assert m["r_n2"] == 0.0 and m["minutes"] == pytest.approx((240 / 60 + 30 / 60) / 2)
+    assert pw.smoke_complete(str(tmp_path)) is False
+    (tmp_path / "smoke.log").write_text("x\n2026 smoke done: 8 runs\n", encoding="utf-8")
+    assert pw.smoke_complete(str(tmp_path)) is True
