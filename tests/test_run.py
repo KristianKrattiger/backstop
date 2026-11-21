@@ -67,6 +67,15 @@ def all_keys(runs, models=(MODEL,), arms=ARMS_D, seeds=(1,)):
     return out
 
 
+REAL_GUARD = run.guard_confirmatory
+
+
+@pytest.fixture(autouse=True)
+def _frozen_ok(monkeypatch):
+    """The supervisor tests run on fake chats; the hash gate is tested on its own below (section "hash gate")."""
+    monkeypatch.setattr(run, "guard_confirmatory", lambda: None)
+
+
 def spy(calls, fail_after=None):
     def fn(task, arm, model, seed, chat):
         if fail_after is not None and len(calls) >= fail_after:
@@ -599,3 +608,71 @@ def test_cmd_run_clears_a_stale_error(tmp_path, monkeypatch):
     assert "FileExistsError" in run.load_state(runs)["error"]
     run.cmd_run(args(limit=2, resume=True), runs=runs, chat=det_chat)
     assert "error" not in run.load_state(runs)
+
+
+# ---- hash gate (study/hashes.py --check before any run) ---------------------------------------------------------------
+
+def test_guard_refuses_without_prereg(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        REAL_GUARD(check=lambda: True, prereg=str(tmp_path / "PREREG.md"))
+    assert "not registered" in str(e.value)
+
+
+def test_guard_refuses_when_hashes_differ(tmp_path):
+    p = tmp_path / "PREREG.md"
+    p.write_text("registered", encoding="utf-8")
+    with pytest.raises(SystemExit) as e:
+        REAL_GUARD(check=lambda: False, prereg=str(p))
+    assert "differ" in str(e.value)
+
+
+def test_guard_passes_when_hashes_match(tmp_path):
+    p = tmp_path / "PREREG.md"
+    p.write_text("registered", encoding="utf-8")
+    assert REAL_GUARD(check=lambda: True, prereg=str(p)) is None
+
+
+def test_guard_uses_hashes_check_by_default(tmp_path, monkeypatch):
+    from study import hashes
+    p = tmp_path / "PREREG.md"
+    p.write_text("registered", encoding="utf-8")
+    monkeypatch.setattr(run, "PREREG", str(p))
+    monkeypatch.setattr(hashes, "check", lambda: False)
+    with pytest.raises(SystemExit):
+        REAL_GUARD()
+    monkeypatch.setattr(hashes, "check", lambda: True)
+    assert REAL_GUARD() is None
+
+
+def test_guard_default_prereg_is_study_prereg():
+    assert run.PREREG == os.path.join(ROOT, "study", "PREREG.md")
+
+
+def _refuse():
+    raise SystemExit("frozen files differ from PREREG; confirmatory run refused")
+
+
+def test_cmd_run_refuses_on_mismatch_before_ollama_or_any_file(tmp_path, monkeypatch):
+    runs, checked = str(tmp_path / "runs"), []
+    monkeypatch.setattr(run, "guard_confirmatory", _refuse)
+    monkeypatch.setattr(run, "check_ollama", checked.append)
+    with pytest.raises(SystemExit):
+        run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert checked == [] and not os.path.exists(runs)
+
+
+def test_cmd_launch_refuses_on_mismatch_before_spawning(tmp_path, monkeypatch):
+    spawned = []
+    monkeypatch.setattr(run, "guard_confirmatory", _refuse)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: spawned.append(a))
+    with pytest.raises(SystemExit):
+        run.cmd_launch(args(), runs=str(tmp_path / "runs"))
+    assert spawned == [] and not os.path.exists(tmp_path / "runs")
+
+
+def test_cmd_run_calls_the_guard(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(run, "guard_confirmatory", lambda: calls.append(1))
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=str(tmp_path), chat=det_chat)
+    assert calls == [1]

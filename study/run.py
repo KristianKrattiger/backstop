@@ -29,6 +29,8 @@ stops (ModelUnavailable), so a resume redoes exactly that run.
   python study/run.py status                  done/total per (model, arm, seed), and whether paused
 
 `pause`, `resume` and `status` take the same options as `run` and otherwise use the arguments saved in status.json.
+`run` and `launch` first call `guard_confirmatory`: they refuse (exit) unless study/PREREG.md exists and
+`study/hashes.py --check` passes, so no run starts on code or data that differ from the registered hashes.
 Pattern copied from backstop `stage2/run.py` (see SOURCES.md): interleaving, `_done`, the pause flag, status.
 """
 import argparse
@@ -52,6 +54,7 @@ from study.runlib import (ModelUnavailable, _check_mode, _done, _now, _repair, a
 from study.smoke import load_tasks  # noqa: E402
 
 RUNS = os.path.join(ROOT, "study", "runs")
+PREREG = os.path.join(ROOT, "study", "PREREG.md")
 OLLAMA = "http://localhost:11434"
 
 
@@ -83,6 +86,21 @@ def state_path(runs=RUNS):
 
 def run_log_path(runs=RUNS):
     return os.path.join(runs, "run.log")
+
+
+# ---- hash gate ------------------------------------------------------------------------------------------------------------
+
+def guard_confirmatory(check=None, prereg=None):
+    """Refuse (SystemExit) unless the PREREG exists and every frozen file matches its registered hash (backstop
+    study/run.py `guard_confirmatory`, adapted)."""
+    prereg = prereg or PREREG
+    if not os.path.exists(prereg):
+        sys.exit(f"run refused: study not registered ({os.path.relpath(prereg, ROOT)} missing)")
+    if check is None:
+        from study import hashes
+        check = hashes.check
+    if not check():
+        sys.exit("run refused: frozen files differ from study/PREREG.md (python study/hashes.py --check)")
 
 
 # ---- the interleaved run --------------------------------------------------------------------------------------------------
@@ -266,6 +284,7 @@ _LIVE = ("launched", "running", "paused")  # states in which the recorded pid ma
 
 def cmd_run(a, runs=RUNS, chat=None):
     global _RUN_LOG
+    guard_confirmatory()
     st = load_state(runs)
     if st.get("pid") not in (None, os.getpid()) and st.get("state") in _LIVE and pid_alive(st["pid"]):
         raise RuntimeError(f"a runner is already running (pid {st['pid']}); `pause` it first, or wait for it")
@@ -292,6 +311,7 @@ def cmd_run(a, runs=RUNS, chat=None):
 
 
 def cmd_launch(a, runs=RUNS, alive=pid_alive):
+    guard_confirmatory()
     os.makedirs(runs, exist_ok=True)
     st = load_state(runs)
     if st.get("state") in _LIVE and alive(st.get("pid")):
