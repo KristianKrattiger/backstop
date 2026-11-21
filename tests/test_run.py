@@ -342,7 +342,8 @@ def test_default_wait_paused_survives_a_failing_unload(tmp_path):
 # ---- commands: pause / resume / status ----------------------------------------------------------------------------------------
 
 def args(**kw):
-    ns = dict(pool=POOL, models=[MODEL], arms=list(ARMS_D), seeds=[1], limit=None, resume=False, wait=0)
+    ns = dict(pool=POOL, models=[MODEL], arms=list(ARMS_D), seeds=[1], limit=None, resume=False, wait=0,
+              stdout_is_log=False)
     ns.update(kw)
     return type("A", (), ns)
 
@@ -466,3 +467,135 @@ def test_sources_row_for_the_supervisor():
     assert row["status"] == "derived" and row["source"] == "stage2/run.py"
     assert re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"]) and "study/run.py" not in vendor_backstop.check(ROOT)
     assert "- `study/run.py`: " in open(os.path.join(ROOT, "SOURCES.md"), encoding="utf-8").read()
+
+
+# ---- fix round ------------------------------------------------------------------------------------------------------------
+
+def test_a_launched_runner_that_has_not_started_yet_blocks_a_second_launch_and_run(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    run.save_state(runs, dict(state="launched", pid=777))
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("a second runner was started"))
+    with pytest.raises(RuntimeError, match="already running"):
+        run.cmd_launch(args(), runs=runs, alive=lambda pid: pid == 777)
+    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 777)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    with pytest.raises(RuntimeError, match="already running"):
+        run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert all_keys(tmp_path) == []
+    # a stale "launched" whose process is gone does not block
+    monkeypatch.setattr(run, "pid_alive", lambda pid: False)
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert len(all_keys(tmp_path)) == 4
+
+
+def test_the_launched_child_is_not_blocked_by_its_own_launched_state(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    run.save_state(runs, dict(state="launched", pid=os.getpid()))
+    monkeypatch.setattr(run, "pid_alive", lambda pid: True)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert run.load_state(runs)["state"] == "done"
+
+
+def test_launch_does_not_overwrite_a_state_the_child_already_wrote(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+
+    class P:
+        pid = 4242
+
+    def popen(cmd, **kw):  # the child was quick: it has written "running" before Popen returned
+        run.save_state(runs, dict(state="running", pid=4242))
+        return P()
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    run.cmd_launch(args(), runs=runs)
+    assert run.load_state(runs)["state"] == "running"
+
+
+def lines_in(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read().splitlines()
+
+
+def test_foreground_run_writes_its_progress_lines_to_run_log_once(tmp_path, monkeypatch, capsys):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=2), runs=runs, chat=det_chat)
+    log = lines_in(run.run_log_path(runs))
+    progress = [x for x in log if " s1] " in x]
+    assert len(progress) == 8 and len(set(progress)) == 8  # one line per run, none twice
+    assert any("run complete" in x for x in log)
+    out = capsys.readouterr().out
+    assert sum(" s1] " in x for x in out.splitlines()) == 8  # still on the terminal
+    run.cmd_run(args(limit=3, resume=True), runs=runs, chat=det_chat)  # a second session appends
+    log2 = lines_in(run.run_log_path(runs))
+    assert log2[:len(log)] == log and len([x for x in log2 if " s1] " in x]) == 12
+
+
+def test_launched_child_leaves_run_log_to_its_redirected_stdout(tmp_path, monkeypatch, capsys):
+    """Under `launch` the child's stdout already is run.log, so the child must not also write it itself."""
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
+    assert not os.path.exists(run.run_log_path(runs))
+    assert sum(" s1] " in x for x in capsys.readouterr().out.splitlines()) == 4
+
+
+def test_launch_tells_the_child_that_stdout_is_the_log(tmp_path, monkeypatch):
+    seen = {}
+
+    class P:
+        pid = 1
+
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: seen.update(cmd=cmd) or P())
+    run.cmd_launch(args(), runs=str(tmp_path))
+    assert "--stdout-is-log" in seen["cmd"]
+    assert run.build_parser().parse_args(["run", "--pool", "p", "--models", "a", "--seeds", "1",
+                                          "--stdout-is-log"]).stdout_is_log is True
+
+
+def test_pause_notes_of_the_running_runner_reach_run_log_but_the_log_flag_does_not_leak(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    n = len(lines_in(run.run_log_path(runs)))
+    run.cmd_pause(args(), runs=runs, alive=lambda pid: False)  # another process: must not touch run.log
+    assert len(lines_in(run.run_log_path(runs))) == n
+
+
+def test_status_does_not_count_a_truncated_last_line(tmp_path, capsys):
+    runs, ts = str(tmp_path), load_tasks(POOL, 3)
+    go(tmp_path, ts)
+    path = run.out_path(MODEL, "N0", 1, runs)
+    with open(path, "rb") as f:
+        good = f.read().splitlines(keepends=True)
+    assert len(good) == 3
+    nl = bytes([10])
+
+    def n0_line():
+        run.cmd_status(args(limit=3), runs=runs, alive=lambda pid: False)
+        return [x for x in capsys.readouterr().out.splitlines() if x.split()[:2] == [MODEL, "N0"]][0]
+
+    for tail in (b'{"id": "x", "arm": "N0", "tur',   # unparsable
+                 good[2].rstrip(nl)):                # parses, but has no trailing newline
+        with open(path, "wb") as f:
+            f.write(good[0] + good[1] + tail)
+        assert "2/3" in n0_line()
+    with open(path, "wb") as f:  # a complete file counts all of it
+        f.write(b"".join(good))
+    assert "3/3" in n0_line()
+
+
+def test_cmd_run_clears_a_stale_error(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.save_state(runs, dict(state="stopped", error="ModelUnavailable: x", pid=0))
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    st = run.load_state(runs)
+    assert st["state"] == "done" and "error" not in st
+    # a run that fails records its error, and the next run clears it again
+    with pytest.raises(FileExistsError):
+        run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert "FileExistsError" in run.load_state(runs)["error"]
+    run.cmd_run(args(limit=2, resume=True), runs=runs, chat=det_chat)
+    assert "error" not in run.load_state(runs)

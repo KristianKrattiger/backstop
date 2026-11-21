@@ -13,7 +13,8 @@ most one task. Output, all under `study/runs/` (created exclusively, resumed by 
   PAUSE                                the pause flag (exists = pause requested)
   pause.log                            pause, resume and pause-request times
   status.json                          state, pid and the run's arguments (what `status` and `resume` fall back to)
-  run.log                              stdout of a `launch`ed run (progress lines)
+  run.log                              the runner's progress lines and notes (a foreground `run` appends them
+                                       itself; a `launch`ed run's stdout is redirected here, so it does not)
 
 Without `--resume`, existing run files or response stores are an error and nothing is overwritten. `--resume`
 first trims a truncated last line of every run file and response store (a crash mid-write), logging what it removed,
@@ -168,22 +169,35 @@ def load_state(runs=RUNS):
         return {}
 
 
-def save_state(runs, kw):
-    """Merge `kw` into status.json (atomically) and stamp `updated`."""
+def save_state(runs, kw, drop=()):
+    """Merge `kw` into status.json (atomically), remove the keys in `drop`, and stamp `updated`."""
     os.makedirs(runs, exist_ok=True)
     cur = load_state(runs)
     cur.update(kw, updated=_now())
+    for k in drop:
+        cur.pop(k, None)
     tmp = state_path(runs) + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(cur, f, indent=1)
     os.replace(tmp, state_path(runs))
 
 
+_RUN_LOG = None  # set by cmd_run (in the runner process only) to the file its lines are appended to
+
+
+def _say(line):
+    """Print a line and, in the runner, append it to run.log (so a foreground run keeps its log too)."""
+    print(line, flush=True)
+    if _RUN_LOG:
+        with open(_RUN_LOG, "a", encoding="utf-8") as f:
+            f.write(line + "\n")
+
+
 def _note(runs, msg):
     os.makedirs(runs, exist_ok=True)
     with open(pause_log_path(runs), "a", encoding="utf-8") as f:
         f.write(f"{_now()} {msg}\n")
-    print(f"[run] {_now()} {msg}", flush=True)
+    _say(f"[run] {_now()} {msg}")
 
 
 def _unload(model, base=OLLAMA):
@@ -247,35 +261,44 @@ def _namespace(**kw):
     return type("Args", (), kw)
 
 
+_LIVE = ("launched", "running", "paused")  # states in which the recorded pid may be a runner
+
+
 def cmd_run(a, runs=RUNS, chat=None):
+    global _RUN_LOG
     st = load_state(runs)
-    if st.get("pid") not in (None, os.getpid()) and pid_alive(st["pid"]) and st.get("state") in ("running", "paused"):
+    if st.get("pid") not in (None, os.getpid()) and st.get("state") in _LIVE and pid_alive(st["pid"]):
         raise RuntimeError(f"a runner is already running (pid {st['pid']}); `pause` it first, or wait for it")
     tasks = load_tasks(a.pool, a.limit or sys.maxsize)
     for m in a.models:
         check_ollama(m)
-    save_state(runs, dict(state="running", pid=os.getpid(), pool=a.pool, models=a.models, arms=a.arms, seeds=a.seeds,
-                          limit=a.limit, n_tasks=len(tasks)))
-    _note(runs, f"run started: models {a.models} arms {a.arms} seeds {a.seeds} tasks {len(tasks)}"
-                f"{' (resume)' if a.resume else ''}")
+    os.makedirs(runs, exist_ok=True)
+    _RUN_LOG = None if getattr(a, "stdout_is_log", False) else run_log_path(runs)
     try:
-        run_interleaved(a.models, a.arms, a.seeds, tasks, runs=runs, chat=chat, resume=a.resume,
-                        log=lambda m: print(m, flush=True))
-    except BaseException as e:
-        save_state(runs, dict(state="stopped", error=f"{type(e).__name__}: {e}"[:300]))
-        _note(runs, f"run stopped: {type(e).__name__}: {e}"[:300])
-        raise
-    save_state(runs, dict(state="done"))
-    _note(runs, "run complete")
+        save_state(runs, dict(state="running", pid=os.getpid(), pool=a.pool, models=a.models, arms=a.arms,
+                              seeds=a.seeds, limit=a.limit, n_tasks=len(tasks)), drop=("error",))
+        _note(runs, f"run started: models {a.models} arms {a.arms} seeds {a.seeds} tasks {len(tasks)}"
+                    f"{' (resume)' if a.resume else ''}")
+        try:
+            run_interleaved(a.models, a.arms, a.seeds, tasks, runs=runs, chat=chat, resume=a.resume, log=_say)
+        except BaseException as e:
+            save_state(runs, dict(state="stopped", error=f"{type(e).__name__}: {e}"[:300]))
+            _note(runs, f"run stopped: {type(e).__name__}: {e}"[:300])
+            raise
+        save_state(runs, dict(state="done"))
+        _note(runs, "run complete")
+    finally:
+        _RUN_LOG = None
 
 
 def cmd_launch(a, runs=RUNS, alive=pid_alive):
     os.makedirs(runs, exist_ok=True)
     st = load_state(runs)
-    if st.get("state") in ("running", "paused") and alive(st.get("pid")):
+    if st.get("state") in _LIVE and alive(st.get("pid")):
         raise RuntimeError(f"a runner is already running (pid {st['pid']})")
     args = [sys.executable, "-X", "utf8", "-u", os.path.abspath(__file__), "run", "--pool", a.pool,
-            "--models", ",".join(a.models), "--arms", ",".join(a.arms), "--seeds", ",".join(map(str, a.seeds))]
+            "--models", ",".join(a.models), "--arms", ",".join(a.arms), "--seeds", ",".join(map(str, a.seeds)),
+            "--stdout-is-log"]  # the child's stdout is run.log below, so it must not write that file itself
     if a.limit:
         args += ["--limit", str(a.limit)]
     if a.resume:
@@ -287,8 +310,10 @@ def cmd_launch(a, runs=RUNS, alive=pid_alive):
         kw["start_new_session"] = True
     p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=open(run_log_path(runs), "a", encoding="utf-8"),
                          stderr=subprocess.STDOUT, close_fds=True, **kw)
-    save_state(runs, dict(state="launched", pid=p.pid, pool=a.pool, models=a.models, arms=a.arms, seeds=a.seeds,
-                          limit=a.limit))
+    kw = dict(pid=p.pid, pool=a.pool, models=a.models, arms=a.arms, seeds=a.seeds, limit=a.limit)
+    if load_state(runs).get("pid") != p.pid:  # a quick child has already recorded its own state; keep it
+        kw["state"] = "launched"
+    save_state(runs, kw)
     print(f"run launched, pid {p.pid}. `python study/run.py status` to watch; log {run_log_path(runs)}")
 
 
@@ -329,10 +354,21 @@ def cmd_resume(a, runs=RUNS, launcher=None, alive=pid_alive):
 
 
 def _count(path):
+    """Records on disk: complete lines, not counting a truncated last one (no trailing newline, or not valid JSON),
+    which a resume would trim and redo."""
     if not os.path.exists(path):
         return 0
     with open(path, "rb") as f:
-        return sum(1 for line in f if line.strip())
+        data = f.read()
+    lines = data.split(bytes([10]))
+    last = lines.pop()  # b"" after a trailing newline, else a fragment (not counted)
+    lines = [x for x in lines if x.strip()]
+    if last == b"" and lines:
+        try:
+            json.loads(lines[-1])
+        except ValueError:
+            lines.pop()
+    return len(lines)
 
 
 def cmd_status(a, runs=RUNS, alive=pid_alive):
@@ -387,6 +423,8 @@ def build_parser():
         p = sub.add_parser(name)
         common(p, True)
         p.add_argument("--resume", action="store_true", help="continue existing run files (else they are an error)")
+        if name == "run":
+            p.add_argument("--stdout-is-log", action="store_true", help=argparse.SUPPRESS)  # set by `launch`
         p.set_defaults(fn=fn)
     p = sub.add_parser("pause")
     common(p, False)
