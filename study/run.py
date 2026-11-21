@@ -12,7 +12,9 @@ most one task. Output, all under `study/runs/` (created exclusively, resumed by 
   responses_<model>_s<seed>.jsonl      the response store of that (model, seed)
   PAUSE                                the pause flag (exists = pause requested)
   pause.log                            pause, resume and pause-request times
-  status.json                          state, pid and the run's arguments (what `status` and `resume` fall back to)
+  RUNNER.lock                          held (created exclusively, holds pid and start time) while a runner exists; the
+                                       one source of truth for "a runner is already running"; deleted on exit
+  status.json                          state, pid and the run's arguments (reporting; what `status` and `resume` use)
   run.log                              the runner's progress lines and notes (a foreground `run` appends them
                                        itself; a `launch`ed run's stdout is redirected here, so it does not)
 
@@ -79,6 +81,10 @@ def flag_path(runs=RUNS):
 
 def pause_log_path(runs=RUNS):
     return os.path.join(runs, "pause.log")
+
+
+def lock_path(runs=RUNS):
+    return os.path.join(runs, "RUNNER.lock")
 
 
 def state_path(runs=RUNS):
@@ -241,6 +247,80 @@ def wait_paused_default(model, runs=RUNS, unload=_unload, sleep=time.sleep):
     save_state(runs, dict(state="running", pid=os.getpid()))
 
 
+LOCK_GRACE = 10  # seconds an unreadable (just created, pid not written yet) lock is presumed to be mid-write
+
+
+def _lock_state(runs, alive=None):
+    """("none" | "live" | "stale" | "writing", info): what RUNNER.lock says. live = its pid is alive; stale = the pid is
+    gone, or the file stayed unreadable past LOCK_GRACE; writing = unreadable but fresh."""
+    alive = alive or pid_alive
+    path = lock_path(runs)
+    try:
+        with open(path, encoding="utf-8") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        return "none", None
+    try:
+        info = json.loads(raw)
+        pid = int(info["pid"])
+    except (ValueError, KeyError, TypeError):
+        try:
+            age = time.time() - os.path.getmtime(path)
+        except FileNotFoundError:
+            return "none", None
+        return ("writing", None) if age < LOCK_GRACE else ("stale", {"pid": "?", "started": "?"})
+    return ("live" if alive(pid) else "stale"), info
+
+
+def read_lock(runs=RUNS):
+    try:
+        with open(lock_path(runs), encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def acquire_lock(runs, say, alive=None):
+    """Take RUNNER.lock with O_CREAT|O_EXCL (so two processes can not both create it). A live holder: refuse. A stale
+    one (dead pid): say so, remove it, and retry the exclusive create once; a retry that loses a race to another runner
+    refuses like any live holder. Re-reads the lock just before removing it, so a lock someone else just took is not
+    removed (a few microseconds of check-then-remove remain)."""
+    alive = alive or pid_alive
+    os.makedirs(runs, exist_ok=True)
+    path = lock_path(runs)
+    for attempt in (1, 2):
+        try:
+            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            kind, info = _lock_state(runs, alive)
+            if kind == "live":
+                raise RuntimeError(f"a runner is already running (pid {info['pid']}, since {info.get('started')}); "
+                                   f"`pause` it first, or wait for it")
+            if kind == "writing":
+                raise RuntimeError("a runner is already running (its lock is still being written)")
+            if kind == "stale" and attempt == 1 and _lock_state(runs, alive) == (kind, info):
+                say(f"stale lock from pid {info['pid']} removed")
+                try:
+                    os.remove(path)
+                except FileNotFoundError:
+                    pass
+            continue
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump({"pid": os.getpid(), "started": _now()}, f)
+        return
+    raise RuntimeError("could not take the runner lock (another runner won the race); try again")
+
+
+def release_lock(runs=RUNS):
+    """Delete RUNNER.lock if it is ours (never another runner's)."""
+    info = read_lock(runs)
+    if info and info.get("pid") == os.getpid():
+        try:
+            os.remove(lock_path(runs))
+        except FileNotFoundError:
+            pass
+
+
 def _get_json(path, base=OLLAMA):
     with urllib.request.urlopen(base + path, timeout=10) as r:
         return json.loads(r.read())
@@ -306,19 +386,24 @@ _LIVE = ("launched", "running", "paused")  # states in which the recorded pid ma
 def cmd_run(a, runs=RUNS, chat=None, provenance=None):
     global _RUN_LOG
     guard_confirmatory()
+    stdout_is_log = getattr(a, "stdout_is_log", False)
     st = load_state(runs)
-    # A child spawned by `launch` (--stdout-is-log) finds the launcher's own "launched" record, whose pid (the pid Popen
-    # returned) need not be the child's: a venv's python.exe on Windows is a trampoline. `launch` already refused a
-    # second launch, so such a child counts only a runner that has started ("running", "paused") as live.
-    live = ("running", "paused") if getattr(a, "stdout_is_log", False) else _LIVE
-    if st.get("pid") not in (None, os.getpid()) and st.get("state") in live and pid_alive(st["pid"]):
-        raise RuntimeError(f"a runner is already running (pid {st['pid']}); `pause` it first, or wait for it")
-    tasks = load_tasks(a.pool, a.limit or sys.maxsize)
-    for m in a.models:
-        check_ollama(m)
-    os.makedirs(runs, exist_ok=True)
-    _RUN_LOG = None if getattr(a, "stdout_is_log", False) else run_log_path(runs)
+    # A foreground run does not start while a `launch` is between its record and its spawn. The child `launch` spawns
+    # (--stdout-is-log) skips this: its parent's "launched" record names a pid (Popen's, or the launcher's) that is not
+    # necessarily the child's own, and the lock below is what keeps two runners apart.
+    if not stdout_is_log and st.get("state") == "launched" and pid_alive(st.get("pid")):
+        raise RuntimeError(f"a runner is already running (a launch by pid {st['pid']} is starting it)")
+    _RUN_LOG = None if stdout_is_log else run_log_path(runs)
     try:
+        acquire_lock(runs, say=lambda m: _say(f"{_now()} {m}"))  # before anything is read, checked or written
+    except BaseException:
+        _RUN_LOG = None
+        raise
+    try:
+        st = load_state(runs)
+        tasks = load_tasks(a.pool, a.limit or sys.maxsize)
+        for m in a.models:
+            check_ollama(m)
         save_state(runs, dict(state="running", pid=os.getpid(), pool=a.pool, models=a.models, arms=a.arms,
                               seeds=a.seeds, limit=a.limit, n_tasks=len(tasks)), drop=("error",))
         _note(runs, f"run started: models {a.models} arms {a.arms} seeds {a.seeds} tasks {len(tasks)}"
@@ -339,14 +424,18 @@ def cmd_run(a, runs=RUNS, chat=None, provenance=None):
         save_state(runs, dict(state="done"))
         _note(runs, "run complete")
     finally:
+        release_lock(runs)
         _RUN_LOG = None
 
 
 def cmd_launch(a, runs=RUNS, alive=pid_alive):
     guard_confirmatory()
     os.makedirs(runs, exist_ok=True)
+    kind, info = _lock_state(runs, alive)
+    if kind in ("live", "writing"):
+        raise RuntimeError(f"a runner is already running (pid {info['pid'] if info else '?'}, per {lock_path(runs)})")
     st = load_state(runs)
-    if st.get("state") in _LIVE and alive(st.get("pid")):
+    if st.get("state") in _LIVE and alive(st.get("pid")):  # a launch whose child has not taken the lock yet
         raise RuntimeError(f"a runner is already running (pid {st['pid']})")
     args = [sys.executable, "-X", "utf8", "-u", os.path.abspath(__file__), "run", "--pool", a.pool,
             "--models", ",".join(a.models), "--arms", ",".join(a.arms), "--seeds", ",".join(map(str, a.seeds)),
@@ -360,11 +449,12 @@ def cmd_launch(a, runs=RUNS, alive=pid_alive):
         kw["creationflags"] = 0x00000200 | 0x00000008  # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
     else:
         kw["start_new_session"] = True
-    # Record "launched" with a token BEFORE spawning, so the child can only ever write over it, never the reverse; after
-    # Popen the pid is added only if that same record is still there (the child's own pid may differ from Popen's:
-    # a venv python.exe on Windows is a trampoline).
+    # Record "launched" with a token BEFORE spawning (naming this launcher's own pid, which is alive during the spawn, so
+    # a concurrent launch or foreground run is refused), so the child can only ever write over it, never the reverse;
+    # after Popen the pid is replaced by Popen's only if that same record is still there (the child's own pid may
+    # differ from Popen's: a venv python.exe on Windows is a trampoline).
     token = uuid.uuid4().hex
-    save_state(runs, dict(state="launched", launch_token=token, pid=None, pool=a.pool, models=a.models, arms=a.arms,
+    save_state(runs, dict(state="launched", launch_token=token, pid=os.getpid(), pool=a.pool, models=a.models, arms=a.arms,
                           seeds=a.seeds, limit=a.limit), drop=("error",))
     try:
         p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.DEVNULL,
@@ -402,7 +492,7 @@ def cmd_resume(a, runs=RUNS, launcher=None, alive=pid_alive):
     else:
         print("not paused.")
     st = load_state(runs)
-    if alive(st.get("pid")) and st.get("state") != "done":
+    if (alive(st.get("pid")) or _lock_state(runs, alive)[0] == "live") and st.get("state") != "done":
         return  # the live runner sees the flag go and continues
     if st.get("state") == "done":
         print("the run is complete; nothing to resume.")
@@ -440,6 +530,14 @@ def cmd_status(a, runs=RUNS, alive=pid_alive):
     state = st.get("state", "not started")
     print(f"state: {state}" + (" (runner NOT running)" if state in ("running", "paused", "launched") and not pid_ok else "")
           + (" | PAUSED (flag set)" if os.path.exists(flag_path(runs)) else " | not paused"))
+    kind, info = _lock_state(runs, alive)
+    if kind == "none":
+        print("lock: none")
+    elif kind == "writing":
+        print("lock: being written")
+    else:
+        print(f"lock: held by pid {info['pid']} since {info['started']}" if kind == "live"
+              else f"lock: stale (pid {info['pid']} not running, since {info['started']}); the next run removes it")
     total = "?"
     if got["pool"] and os.path.exists(got["pool"]):
         total = len(load_tasks(got["pool"], got["limit"] or sys.maxsize))

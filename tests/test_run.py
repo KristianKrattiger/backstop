@@ -508,7 +508,7 @@ def test_the_launched_child_is_not_blocked_by_its_own_launched_state(tmp_path, m
     run.save_state(runs, dict(state="launched", pid=os.getpid()))
     monkeypatch.setattr(run, "pid_alive", lambda pid: True)
     monkeypatch.setattr(run, "check_ollama", lambda m: None)
-    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
     assert run.load_state(runs)["state"] == "done"
 
 
@@ -700,17 +700,6 @@ def test_child_spawned_by_launch_is_not_blocked_by_a_trampoline_pid(tmp_path, mo
     assert st["state"] == "done" and len(all_keys(tmp_path)) == 4
 
 
-def test_launcher_spawned_child_still_refuses_when_a_runner_is_running_or_paused(tmp_path, monkeypatch):
-    runs = str(tmp_path)
-    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 555)
-    monkeypatch.setattr(run, "check_ollama", lambda m: None)
-    for state in ("running", "paused"):
-        run.save_state(runs, dict(state=state, pid=555))
-        with pytest.raises(RuntimeError, match="already running"):
-            run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
-    assert all_keys(tmp_path) == []
-
-
 def test_launch_never_overwrites_what_the_child_wrote_even_with_a_different_pid(tmp_path, monkeypatch):
     runs = str(tmp_path)
 
@@ -818,3 +807,218 @@ def test_a_resume_warns_when_the_server_or_digest_changed(tmp_path, monkeypatch,
     out = capsys.readouterr().out
     assert "CHANGED" in out and "1.0" in out and "1.1" in out and "aaa" in out and "bbb" in out
     assert "CHANGED" in chr(10).join(lines_in(run.run_log_path(runs)))
+
+
+# ---- fix round 3: the runner lock ---------------------------------------------------------------------------------------------
+
+def write_lock(runs, pid, started="2026-01-01T00:00:00+00:00", raw=None):
+    os.makedirs(runs, exist_ok=True)
+    with open(run.lock_path(runs), "w", encoding="utf-8") as f:
+        f.write(raw if raw is not None else json.dumps({"pid": pid, "started": started}))
+
+
+def test_lock_path_and_content_while_running(tmp_path, monkeypatch):
+    runs, seen = str(tmp_path), {}
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    assert run.lock_path(runs) == os.path.join(runs, "RUNNER.lock")
+
+    def chat(model, messages, tools, seed):
+        if not seen:
+            with open(run.lock_path(runs), encoding="utf-8") as f:
+                seen.update(json.load(f))
+        return det_chat(model, messages, tools, seed)
+
+    run.cmd_run(args(limit=1), runs=runs, chat=chat)
+    assert seen["pid"] == os.getpid() and seen["started"]
+    assert not os.path.exists(run.lock_path(runs))
+
+
+def test_a_second_cmd_run_while_the_first_holds_the_lock_refuses(tmp_path, monkeypatch):
+    runs, outcome = str(tmp_path), {}
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+
+    def chat(model, messages, tools, seed):
+        if "second" not in outcome:  # the first run is mid-flight; a second starts now
+            try:
+                run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+                outcome["second"] = "ran"
+            except RuntimeError as e:
+                outcome["second"] = str(e)
+        return det_chat(model, messages, tools, seed)
+
+    run.cmd_run(args(limit=1), runs=runs, chat=chat)
+    assert "already running" in outcome["second"] and str(os.getpid()) in outcome["second"]
+    assert len(all_keys(tmp_path)) == 4  # the first run was undisturbed (and the lock was not removed by the second)
+
+
+def test_refusal_comes_before_load_tasks_check_ollama_or_any_write(tmp_path, monkeypatch):
+    runs, checked = str(tmp_path), []
+    write_lock(runs, 555)
+    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 555)
+    monkeypatch.setattr(run, "check_ollama", checked.append)
+    before = sorted(os.listdir(runs))
+    with pytest.raises(RuntimeError, match=r"already running.*555"):
+        run.cmd_run(args(pool=str(tmp_path / "no_such_pool.jsonl")), runs=runs, chat=det_chat)
+    assert checked == [] and sorted(os.listdir(runs)) == before
+    assert json.load(open(run.lock_path(runs), encoding="utf-8"))["pid"] == 555  # the other runner's lock untouched
+
+
+def test_a_stale_lock_is_removed_logged_and_the_run_proceeds(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    write_lock(runs, 424242)
+    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == os.getpid())
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert len(all_keys(tmp_path)) == 4 and not os.path.exists(run.lock_path(runs))
+    assert any("stale lock from pid 424242 removed" in x for x in lines_in(run.run_log_path(runs)))
+
+
+def test_a_stale_lock_is_still_taken_exclusively(tmp_path, monkeypatch):
+    """After removing a stale lock the retry is O_EXCL again: if another process wins the race, this one refuses."""
+    runs = str(tmp_path)
+    write_lock(runs, 424242)
+    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 777)
+    real_remove = os.remove
+
+    def remove_then_lose_the_race(path):
+        real_remove(path)
+        write_lock(runs, 777)  # another runner takes the lock between our removal and our retry
+
+    monkeypatch.setattr(os, "remove", remove_then_lose_the_race)
+    with pytest.raises(RuntimeError, match=r"already running.*777"):
+        run.acquire_lock(runs, say=lambda m: None)
+
+
+def test_a_lock_that_is_not_ours_is_never_released_by_us(tmp_path):
+    runs = str(tmp_path)
+    write_lock(runs, 555)
+    run.release_lock(runs)
+    assert os.path.exists(run.lock_path(runs))
+    write_lock(runs, os.getpid())
+    run.release_lock(runs)
+    assert not os.path.exists(run.lock_path(runs))
+    run.release_lock(runs)  # releasing nothing is fine
+
+
+def test_an_unreadable_lock_is_held_while_fresh_and_stale_when_old(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "pid_alive", lambda pid: False)
+    write_lock(runs, 0, raw="")  # the holder created it a moment ago and has not written its pid yet
+    with pytest.raises(RuntimeError, match="already running|being written"):
+        run.acquire_lock(runs, say=lambda m: None)
+    old = os.path.getmtime(run.lock_path(runs)) - 3600
+    os.utime(run.lock_path(runs), (old, old))
+    msgs = []
+    run.acquire_lock(runs, say=msgs.append)
+    assert any("stale lock" in m for m in msgs) and run.read_lock(runs)["pid"] == os.getpid()
+    run.release_lock(runs)
+
+
+def test_lock_released_on_normal_exit_and_on_exceptions(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert not os.path.exists(run.lock_path(runs))
+    with pytest.raises(FileExistsError):  # run files exist, no --resume
+        run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert not os.path.exists(run.lock_path(runs))
+
+    def boom(model, messages, tools, seed):
+        raise KeyboardInterrupt
+
+    with pytest.raises(KeyboardInterrupt):
+        run.cmd_run(args(limit=2, resume=True), runs=runs, chat=boom)
+    assert not os.path.exists(run.lock_path(runs))
+    monkeypatch.setattr(run, "check_ollama", lambda m: 1 / 0)  # even a failure before the run itself
+    with pytest.raises(ZeroDivisionError):
+        run.cmd_run(args(limit=2, resume=True), runs=runs, chat=det_chat)
+    assert not os.path.exists(run.lock_path(runs))
+    with pytest.raises(FileNotFoundError):
+        run.cmd_run(args(pool=str(tmp_path / "nope.jsonl")), runs=runs, chat=det_chat)
+    assert not os.path.exists(run.lock_path(runs))
+
+
+def test_cmd_launch_refuses_up_front_when_a_live_lock_exists(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    write_lock(runs, 555)
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: pytest.fail("spawned"))
+    with pytest.raises(RuntimeError, match=r"already running.*555"):
+        run.cmd_launch(args(), runs=runs, alive=lambda pid: pid == 555)
+    write_lock(runs, 424242)  # a stale lock does not block a launch (the child removes it)
+
+    class P:
+        pid = 1
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: P())
+    run.cmd_launch(args(), runs=runs, alive=lambda pid: False)
+
+
+def test_the_pre_spawn_record_names_the_launcher_not_none(tmp_path, monkeypatch):
+    runs, seen = str(tmp_path), {}
+
+    class P:
+        pid = 4242
+
+    def popen(cmd, **kw):
+        seen.update(run.load_state(runs))
+        return P()
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    run.cmd_launch(args(), runs=runs)
+    assert seen["state"] == "launched" and seen["pid"] == os.getpid()
+    assert run.load_state(runs)["pid"] == 4242  # replaced by Popen's pid once spawned
+
+
+def test_reentrant_launch_or_run_during_spawn_is_refused(tmp_path, monkeypatch):
+    runs, outcome = str(tmp_path), {}
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+
+    class P:
+        pid = 4242
+
+    def popen(cmd, **kw):  # while the first launch is between its record and its spawn
+        for name, fn in (("launch", lambda: run.cmd_launch(args(), runs=runs)),
+                         ("run", lambda: run.cmd_run(args(limit=1), runs=runs, chat=det_chat))):
+            try:
+                fn()
+                outcome[name] = "started"
+            except RuntimeError as e:
+                outcome[name] = str(e)
+        return P()
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    run.cmd_launch(args(), runs=runs)
+    assert "already running" in outcome["launch"] and "already running" in outcome["run"]
+    assert all_keys(tmp_path) == [] and not os.path.exists(run.lock_path(runs))
+
+
+def test_status_shows_the_lock_holder(tmp_path, capsys):
+    runs = str(tmp_path)
+    run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: False)
+    assert "lock: none" in capsys.readouterr().out
+    write_lock(runs, 555, started="2026-02-03T04:05:06+00:00")
+    run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: pid == 555)
+    out = capsys.readouterr().out
+    assert "lock: held by pid 555" in out and "2026-02-03T04:05:06" in out and "stale" not in out
+    run.cmd_status(args(limit=1), runs=runs, alive=lambda pid: False)
+    out = capsys.readouterr().out
+    assert "pid 555" in out and "stale" in out
+
+
+def test_resume_does_not_relaunch_while_a_live_lock_exists(tmp_path):
+    runs, launched = str(tmp_path), []
+    write_lock(runs, 555)
+    run.save_state(runs, dict(pool=POOL, models=[MODEL], arms=list(ARMS_D), seeds=[1], limit=None, pid=0))
+    run.cmd_resume(args(), runs=runs, launcher=lambda a, r: launched.append(1), alive=lambda pid: pid == 555)
+    assert launched == []
+
+
+def test_launcher_spawned_child_refuses_when_a_live_lock_exists(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    write_lock(runs, 555)
+    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 555)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.save_state(runs, dict(state="launched", pid=555))
+    with pytest.raises(RuntimeError, match="already running"):
+        run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
+    assert all_keys(tmp_path) == []
