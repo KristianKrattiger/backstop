@@ -50,6 +50,12 @@ Note: spec section 4 lists three owner decisions (approach C, models, outcomes).
 - Evidence of 7B scores above floor is thin for both: published 7B numbers exist for ToolSandbox
   (other models, no floor), and one unofficial ~20% figure for qwen2.5:7b on tau2 airline.
 
+## Evidence
+
+| Date | What | Numbers | Source |
+|---|---|---|---|
+| 2026-11-21 | Rule D (`diag/diagnose.py`) on backstop stage 1 N2, stage 2 F2 and probe H runs: first error refusal per turn, 1748 deduplicated cases. Dev data, in-sample (D was tuned on these cases) | All refusals: coverage 0.240, precision 0.593. Skipped-prerequisite subset (n=631): coverage 0.460, precision 0.855. qwen2.5:7b only: 0.288/0.513 overall, 0.521/0.772 on the subset | `evidence/outputs/dev_eval_d.txt` (`scripts/dev_eval_d.py`) |
+
 ## Known risks
 
 - **The external check may be dropped.** Both candidates are untested on this machine and on this
