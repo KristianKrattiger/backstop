@@ -1,0 +1,5 @@
+# stable bytes on Windows (core.autocrlf): vendored copies are hashed in SOURCES.md
+adapters/bfcl/vendor/** -text
+adapters/bfcl/*.py -text
+backstop_core/** -text
+SOURCES.md -text
