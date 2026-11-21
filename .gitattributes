@@ -3,3 +3,5 @@ adapters/bfcl/vendor/** -text
 adapters/bfcl/*.py -text
 backstop_core/** -text
 SOURCES.md -text
+# the generator pools are hashed artifacts: byte-stable on Windows
+pools/** -text

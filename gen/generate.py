@@ -6,18 +6,20 @@ same task in any process.
 import collections
 import copy
 import random
+import re
 
 from .families import FAMILIES
-from .mix import PARAMS
+from .families._common import wchoice
+from .mix import MIX, PARAMS
 from .schema import content_hash, validate
 
 DROPPED = collections.Counter()  # family name -> tasks dropped for failing validation (or failing to build)
 
 
 def _plan(rng, family):
-    """Which family, and its parameters from gen/mix.py PARAMS. The family pick is uniform over the registered
-    families for now; Task 7 rewrites the PARAMS values and adds the MIX family shares here."""
-    name = family if family is not None else rng.choice(sorted(FAMILIES))
+    """Which family (drawn by gen/mix.py MIX when not given), and its parameters from gen/mix.py PARAMS. Each family
+    draws its own turns' prerequisite kinds from its `prereq_turn_rate`."""
+    name = family if family is not None else wchoice(rng, {f: MIX[f] for f in sorted(MIX)})
     return name, PARAMS.get(name, {})
 
 
@@ -31,6 +33,11 @@ def _merge(dst, patch):
 
 def generate_task(seed: int, family: str | None = None):
     """A validated task dict for this seed, or None if it fails validation (counted in DROPPED)."""
+    return _build(seed, family)[0]
+
+
+def _build(seed, family):
+    """(task, "") for a valid task; (None, reason) otherwise, counted in DROPPED under the family."""
     if family is not None and family not in FAMILIES:
         raise KeyError(family)
     rng = random.Random(seed)
@@ -38,9 +45,9 @@ def generate_task(seed: int, family: str | None = None):
     fam = FAMILIES[name]
     try:
         specs = fam.make(rng, params)
-    except Exception:
+    except Exception as e:
         DROPPED[name] += 1
-        return None
+        return None, f"{name}: build raised {type(e).__name__}"
     cfg = {}  # an app takes part iff some patch names it (a stateless app such as MathAPI is named with {})
     for sp in specs:
         _merge(cfg, sp.initial_config_patch)
@@ -62,8 +69,69 @@ def generate_task(seed: int, family: str | None = None):
     if released:
         task["missed_function"] = released
     task["content_hash"] = content_hash(task)
-    ok, _ = validate(task)
+    ok, why = validate(task)
     if not ok:
         DROPPED[name] += 1
-        return None
-    return task
+        return None, f"{name}: {_reason(why)}"
+    return task, ""
+
+
+_REASONS = [("returned an error", "ground-truth call errors"), ("replay state differs", "replay state differs"),
+            ("replay responses missing", "replay responses missing"),
+            ("neither errors nor changes", "skipping the prerequisite changes nothing"),
+            ("prereq_silent is", "prereq_silent mismatch"), ("only the prerequisite", "no prerequisite-only value"),
+            ("exception", "validation exception")]
+
+
+def _reason(why):
+    """A validate() reason without its task-specific values, for counting."""
+    for key, label in _REASONS:
+        if key in why:
+            return label
+    return "structure: " + re.sub(r"turn \d+: ", "", why).split(":")[0][:60]
+
+
+def _prereq_rates(tasks):
+    rates = {}
+    for fam in sorted({t["family"] for t in tasks}):
+        kinds = [k for t in tasks if t["family"] == fam for k in t["turn_kinds"]]
+        if fam in PARAMS and "prereq_turn_rate" in PARAMS[fam]:
+            rates[fam] = round(kinds.count("fixable_prereq") / len(kinds), 4)
+    return rates
+
+
+def build_pool(seeds, want=None):
+    """Tasks for `seeds` (family drawn from MIX per seed), deduplicated by content_hash, and a report. With `want`,
+    stops once that many valid unique tasks are in hand.
+
+    Report: seeds used, valid, dropped by reason, duplicates removed (and by family), per-family counts, realized prerequisite rate
+    per family (fixable_prereq share of the family's turns), and the pool's stop-correct share of turns."""
+    pool, hashes = [], set()
+    dropped, dups, used = collections.Counter(), collections.Counter(), 0
+    for seed in seeds:
+        if want is not None and len(pool) >= want:
+            break
+        used += 1
+        task, why = _build(seed, None)
+        if task is None:
+            dropped[why] += 1
+        elif task["content_hash"] in hashes:
+            dups[task["family"]] += 1
+        else:
+            hashes.add(task["content_hash"])
+            pool.append(task)
+    kinds = [k for t in pool for k in t["turn_kinds"]]
+    nonstop = [k for k in kinds if k != "stop_correct"]
+    report = {
+        "seeds": used,
+        "valid": len(pool),
+        "dropped_by_reason": dict(sorted(dropped.items())),
+        "duplicates_removed": sum(dups.values()),
+        "duplicates_by_family": dict(sorted(dups.items())),
+        "per_family": dict(sorted(collections.Counter(t["family"] for t in pool).items())),
+        "realized_prereq_rate": _prereq_rates(pool),
+        "prereq_rate_nonstop_turns": round(nonstop.count("fixable_prereq") / len(nonstop), 4) if nonstop else 0.0,
+        "stop_correct_turn_share": round(kinds.count("stop_correct") / len(kinds), 4) if kinds else 0.0,
+        "turns": len(kinds),
+    }
+    return pool, report

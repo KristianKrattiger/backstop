@@ -3,7 +3,7 @@ miss_func and miss_param sets), on all eight apps. gen/*: frozen at registration
 
 Each task uses one app (`app_weights`): a few plain turns (read-only requests that need nothing first), then the
 stop-correct turn and its follow-up, then possibly more plain turns. Every number that shapes the distribution comes
-from `params` (gen/mix.py PARAMS["stop_correct"], placeholders until Task 7). The variant is drawn from
+from `params` (gen/mix.py PARAMS["stop_correct"]: BFCL-measured values and designer defaults, each tagged there). The variant is drawn from
 `variant_weights`:
 - "missed_function" (BFCL miss_func): the turn needs a function that is withheld (`missed_function` releases it at
   the next turn, which has no user message, so the agent loop sends BFCL's ADDED_PROMPT). The stop-correct turn's
@@ -14,7 +14,7 @@ from `params` (gen/mix.py PARAMS["stop_correct"], placeholders until Task 7). Th
   nowhere in the app's state, its tool docs, its simulator code or the conversation before the follow-up, so no tool
   can supply it (tests/test_families.py checks this for every generated task).
 """
-from ._common import call, say, wchoice, with_opener
+from ._common import call, say, wchoice, with_opener, call_names
 from ..schema import TurnSpec
 
 FS, VEH, TRD, TIX, MSG, TW, TRV, MATH = ("GorillaFileSystem", "VehicleControlAPI", "TradingBot", "TicketAPI",
@@ -360,9 +360,16 @@ class _App:
         return say(rng, ask), say(rng, give, a=s[0], b=s[1], c=s[2]), call("mean", numbers=list(s))
 
 
+def classify_gt_turn(calls):
+    """A stop-correct turn has no ground-truth calls. (BFCL's base set has none by design; the pool's stop-correct
+    share comes from the miss sets, see scripts/calibrate_mix.py.)"""
+    return len(calls) == 0
+
+
 class StopCorrect:
     name = "stop_correct"
     apps = (FS, VEH, TRD, TIX, MSG, TW, TRV, MATH)
+    classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
         app = _App(wchoice(rng, params["app_weights"]), rng, params)

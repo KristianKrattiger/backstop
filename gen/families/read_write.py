@@ -5,7 +5,7 @@ registration; exploratory until then.
 Both apps take part in every task (the user works in their home folder, logged in to Twitter). The family keeps its
 own model of the files, the tweets and which texts the conversation has already shown, so each turn's ground truth
 runs from the state the previous turns left. Every number that shapes the distribution comes from `params`
-(gen/mix.py PARAMS["read_write"], placeholders until Task 7).
+(gen/mix.py PARAMS["read_write"]: BFCL-measured values and designer defaults, each tagged there).
 
 Each turn is a prerequisite turn with probability `prereq_turn_rate`, provided an unseen source exists (owed to a
 later turn otherwise, as in preconditions); otherwise plain.
@@ -19,7 +19,7 @@ later turn otherwise, as in preconditions); otherwise plain.
 - plain: the same writes when the text was already shown (an earlier turn read it), writes of text the user gives,
   reads on their own, and follow / retweet requests.
 """
-from ._common import call, say, wchoice, with_opener
+from ._common import call, say, wchoice, with_opener, turn_count, call_names
 from ..schema import TurnSpec
 
 FS, TW = "GorillaFileSystem", "TwitterAPI"
@@ -109,7 +109,8 @@ class _World:
             tid = start + k
             author = rng.choice(others)
             self.tweets[tid] = {"id": tid, "username": author, "content": texts.pop(),
-                                "tags": rng.sample(TAGS, rng.randint(0, 1)), "mentions": []}
+                                "tags": rng.sample(TAGS, 1 if rng.random() < params["tweet_tag_rate"] else 0),
+                                "mentions": []}
         self.counter = start + len(self.tweets)
         self.following = rng.sample(others, 2)
         self.retweeted = []
@@ -263,15 +264,29 @@ def _plain_turn(rng, params, w):
     return say(rng, PLAIN_PHRASE["retweet"], t=t), [call("retweet", tweet_id=t)]
 
 
+TWEET_CALLS = frozenset({"post_tweet", "comment", "retweet", "mention", "follow_user", "unfollow_user", "get_tweet",
+                         "get_user_tweets", "search_tweets", "get_user_stats", "get_tweet_comments",
+                         "list_all_following"})
+FILE_READS = frozenset({"cat", "tail", "grep", "wc", "sort", "diff"})
+FILE_WRITES = frozenset({"echo", "touch"})
+
+
+def classify_gt_turn(calls):
+    """A BFCL turn of this call type: it calls a posting tool, or it both reads and writes files."""
+    ns = call_names(calls)
+    return any(n in TWEET_CALLS for n in ns) or (any(n in FILE_READS for n in ns) and any(n in FILE_WRITES for n in ns))
+
+
 class ReadWrite:
     name = "read_write"
     apps = (FS, TW)
+    classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
         w = _World(rng, params)
         cfg = w.config()
         specs, owed = [], 0
-        for ti in range(rng.randint(*params["turns"])):
+        for ti in range(turn_count(rng, params)):
             want = rng.random() < params["prereq_turn_rate"]
             turn = _prereq_turn(rng, params, w) if (want or owed) else None
             if turn is not None:

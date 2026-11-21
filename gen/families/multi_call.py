@@ -3,8 +3,8 @@ gen/*: frozen at registration; exploratory until then.
 
 Both apps take part in every task; each turn picks one and asks for `actions_per_turn` actions at once. The family
 keeps its own model of the car and the folder tree, so each turn's ground truth runs from the state the previous
-turns left. Every number that shapes the distribution comes from `params` (gen/mix.py PARAMS["multi_call"],
-placeholders until Task 7).
+turns left. Every number that shapes the distribution comes from `params` (gen/mix.py PARAMS["multi_call"]:
+BFCL-measured values and designer defaults, each tagged there).
 
 Each turn is a prerequisite turn with probability `prereq_turn_rate` (owed to a later turn when none is available, as
 in preconditions); otherwise plain.
@@ -20,7 +20,7 @@ in preconditions); otherwise plain.
   first (including starting the engine once the doors are locked and the brake is pressed).
 prereq_silent is always False here.
 """
-from ._common import call, say, wchoice, with_opener
+from ._common import FS_FUNCS, VEHICLE_FUNCS, call, call_names, say, turn_count, wchoice, with_opener
 from ..schema import TurnSpec
 
 VEH, FS = "VehicleControlAPI", "GorillaFileSystem"
@@ -280,15 +280,25 @@ class _Car:
         return _sentence(rng, "", clauses), calls
 
 
+HELPER_CALLS = frozenset({"cd", "ls", "pwd", "find", "pressBrakePedal", "lockDoors"})
+
+
+def classify_gt_turn(calls):
+    """A BFCL turn of this call type: two or more vehicle or file-system actions, not counting the navigation,
+    listing and engine-start helper calls."""
+    return len([n for n in call_names(calls) if (n in FS_FUNCS or n in VEHICLE_FUNCS) and n not in HELPER_CALLS]) >= 2
+
+
 class MultiCall:
     name = "multi_call"
     apps = (VEH, FS)
+    classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
         car, files = _Car(rng, params), _Files(rng, params)
         cfg = {**car.config(), **files.config()}
         specs, owed = [], 0
-        for ti in range(rng.randint(*params["turns"])):
+        for ti in range(turn_count(rng, params)):
             k = rng.randint(*params["actions_per_turn"])
             app = wchoice(rng, params["app_weights"])
             want = rng.random() < params["prereq_turn_rate"]

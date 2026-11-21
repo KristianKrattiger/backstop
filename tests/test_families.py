@@ -483,3 +483,45 @@ def test_templates_read_grammatically():
             for turn in t["question"]:
                 for m in turn:
                     assert not bad.search(m["content"]), (t["id"], m["content"])
+
+
+# --- Task 7 carried minors (2026-11-21) --------------------------------------------------------------------
+
+def test_no_inline_coin_flips_in_family_modules():
+    """A 50% coin written as `rng.randint(0, 1)` (or getrandbits) shapes the distribution as much as a literal
+    probability does; it must come from PARAMS too."""
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gen", "families")
+    pats = [r"rng\.randint\(\s*0\s*,\s*1\s*\)", r"rng\.getrandbits\("]
+    for fn in sorted(os.listdir(here)):
+        if fn.endswith(".py"):
+            with open(os.path.join(here, fn), encoding="utf-8") as f:
+                for n, line in enumerate(f, 1):
+                    for pat in pats:
+                        assert not re.search(pat, line), (fn, n, line.strip())
+
+
+def test_read_write_tag_rate_is_a_param():
+    assert 0.0 <= PARAMS["read_write"]["tweet_tag_rate"] <= 1.0
+
+
+@pytest.mark.parametrize("fuel", [44.985, 44.99, 45.0])
+def test_conversion_gallons_both_survives_near_full_tank(fuel):
+    """fuel in (44.981, 45.0] (a gallons request is still allowed, but fewer than 19 liters fit): the liters range
+    for the both-forms wording is empty; the turn must fall back to a plain gallons request instead of raising
+    (which silently drops the task)."""
+    import random
+    from gen.families.conversion import _Vehicle
+    params = dict(PARAMS["conversion"], vehicle_plain_weights={"gallons": 1}, both_forms_rate=1.0)
+    for s in range(20):
+        v = _Vehicle(random.Random(s), params)
+        v.fuel = fuel
+        text, calls = v.plain(random.Random(s), params)
+        assert calls and calls[0].startswith("fillFuelTank"), (text, calls)
+        assert v.fuel <= 50
+
+
+def test_turn_count_follows_turn_weights():
+    import random
+    from gen.families._common import turn_count
+    p = {"turn_weights": {2: 0, 3: 1, 4: 0, 5: 0}}
+    assert {turn_count(random.Random(s), p) for s in range(50)} == {3}

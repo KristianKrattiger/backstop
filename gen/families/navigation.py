@@ -4,7 +4,7 @@
 The family builds a directory tree from the rng (at most two folder levels under the user's root, as BFCL's
 scenario docs ask), then writes the turns. It keeps its own model of the tree and the current directory, so each
 turn's ground truth runs from the state the previous turns left. Every number that shapes the distribution comes
-from `params` (gen/mix.py PARAMS["navigation"], placeholders until Task 7).
+from `params` (gen/mix.py PARAMS["navigation"]: BFCL-measured values and designer defaults, each tagged there).
 
 Each turn is a prerequisite turn with probability `prereq_turn_rate`, provided a target exists; otherwise it is
 plain.
@@ -21,6 +21,7 @@ plain.
 User text is in BFCL's register: a natural request that quotes file and folder names. Each intent has at least
 three phrasings; the rng picks one, along with every slot fill.
 """
+from ._common import turn_count, FS_FUNCS, call_names
 from ..schema import TurnSpec
 
 APP = "GorillaFileSystem"
@@ -387,15 +388,21 @@ def _prereq_turn(tree, rng, params, ti):
             pick == "new")
 
 
+def classify_gt_turn(calls):
+    """A BFCL turn of this call type: it calls a file-system tool."""
+    return any(n in FS_FUNCS for n in call_names(calls))
+
+
 class Navigation:
     name = "navigation"
     apps = (APP,)
+    classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
         tree = _Tree(rng, params)
         cfg = tree.config()
         specs = []
-        for ti in range(rng.randint(*params["turns"])):
+        for ti in range(turn_count(rng, params)):
             turn = _prereq_turn(tree, rng, params, ti) if rng.random() < params["prereq_turn_rate"] else None
             patch = cfg if ti == 0 else {}
             if turn is not None:

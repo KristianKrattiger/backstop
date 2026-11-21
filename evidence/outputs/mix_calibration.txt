@@ -1,0 +1,75 @@
+MIX CALIBRATION (exploratory; scripts/calibrate_mix.py; values written to gen/mix.py)
+
+DEVIATION FROM THE PLAN (controller ruling R-A, 2026-11-21; designer's call, goes to the owner at the
+Task 8 checkpoint): the plan set one PREREQ_RATE to the midpoint of the skipped-prerequisite share in
+backstop's why_gate.txt (38-44% in the spec). That figure is a share of FAILING trigger turns, not the
+share of turns that HAVE a prerequisite a model could skip, which is what the generator's parameter means.
+Each family's per-turn prerequisite rate is instead the share of its BFCL base ground-truth turns with
+prerequisite structure (rule below). The why_gate figure is parsed and kept here as the downstream check
+to run on smoke N0 data in Task 8.
+
+SOURCES
+  BFCL base: adapters/bfcl/vendor/bfcl/data/questions.json + answers.json (bfcl_env.load_tasks)
+  backstop confirmatory set: tasks.confirmatory_tasks() (base + miss_func + miss_param, pilot excluded)
+  backstop why_gate: $BACKSTOP_SRC/evidence/outputs/why_gate.txt (read-only)
+
+PRIORITY (fixed before any share was computed; first matching family wins)
+  conversion > id_chains > read_write > multi_call > preconditions > navigation
+  stop_correct is not labelled on BFCL base (base has no stop-correct turns); its share comes from
+  STOP_CORRECT_SHARE.
+  Family rules (gen/families/<x>.py classify_gt_turn):
+    conversion: A BFCL turn of this call type: it calls a conversion tool, or a tool whose argument has a form the schema fixes (zipcodes, airport codes, USD).
+    id_chains: A BFCL turn of this call type: it calls a ticket, message, booking or card tool that acts on (or lists) an ID.
+    read_write: A BFCL turn of this call type: it calls a posting tool, or it both reads and writes files.
+    multi_call: A BFCL turn of this call type: two or more vehicle or file-system actions, not counting the navigation, listing and engine-start helper calls.
+    preconditions: A BFCL turn of this call type: it calls a vehicle or trading tool, or a log-in / log-out tool.
+    navigation: A BFCL turn of this call type: it calls a file-system tool.
+
+BFCL BASE TURNS
+  turns 734, with ground truth 731, empty 3
+  families matched per non-empty turn: {0: 19, 1: 559, 2: 118, 3: 32, 4: 3}
+  matching no family: 19/731 = 0.026
+    verify_traveler_information x7, mean x6, logarithm x3, list_all_airports x2, standard_deviation x1
+
+  family          turns  share   structure  rate    (error / order / value / validate-literal)
+  conversion         92  0.129      42      0.457   (7 / 4 / 38 / 9)
+  id_chains         175  0.246      21      0.120   (20 / 4 / 7 / 23)
+  read_write         51  0.072      13      0.255   (13 / 1 / 2 / 14)
+  multi_call         57  0.080      40      0.702   (25 / 21 / 9 / 34)
+  preconditions     238  0.334      49      0.206   (27 / 23 / 21 / 30)
+  navigation         99  0.139      26      0.263   (17 / 8 / 2 / 23)
+  all labelled turns: structure 0.268
+
+  Structure rule (prereq_structure): for k = 1..len-1, skip the first k calls on a fresh Env at the turn.
+  error: call k errors (and does not in the full ground truth). order: the remaining calls return other
+  text, or running them before the first k ends in another state (the plan's 'end state differs', tested
+  as order dependence so independent actions in one turn do not count). value: a remaining call uses a
+  literal that only the skipped calls' output holds (gen.schema.dependent_values). Single-call turns have
+  no within-turn prerequisite. validate-literal (skip, then compare end states directly) is shown for
+  reference only: it counts every independent state-changing call.
+
+MEASURED VALUES
+  MIX = {'conversion': 0.0581, 'id_chains': 0.1106, 'read_write': 0.0322, 'multi_call': 0.036, 'preconditions': 0.1504, 'navigation': 0.0625, 'stop_correct': 0.5502}
+    six call-type families in proportion to their labelled BFCL turns, scaled to 1 - MIX[stop_correct]
+    MIX[stop_correct] = s*E_o / (1 - s*E_sc + s*E_o) = 0.5502, with s = STOP_CORRECT_SHARE, E_o = 3.525
+    (mean TURN_WEIGHTS turns), E_sc = 3.5 (2 + mean plain_before + mean plain_after, designer defaults)
+  PREREQ_TURN_RATE = {'conversion': 0.4565, 'id_chains': 0.12, 'read_write': 0.2549, 'multi_call': 0.7018, 'preconditions': 0.2059, 'navigation': 0.2626}
+  STOP_CORRECT_SHARE = 0.1567 = 306/1953 miss turns over all turns, 450 tasks {'base': 150, 'miss_func': 150, 'miss_param': 150}
+  TURN_WEIGHTS = {2: 40, 3: 50, 4: 50, 5: 43} (BFCL tasks by turn count: {1: 3, 2: 40, 3: 50, 4: 50, 5: 43, 6: 12, 7: 2}; outside 2-5 left out)
+  PREREQ_RATE = 0.1436 (implied fixable_prereq share of non-stop turns in the pool)
+  NAV_EXPLICIT_RATE = 0.3077 = 8/26 navigation turns with structure whose text matches
+    \b(go|navigate|head|cd|switch|change|pop|move)\b[^.]{0,30}\b(director(y|ies)|folder|dir)\b
+  NAV_PLAIN_FOLDER_RATE = 0.3973 = 29/73 navigation turns without structure whose text matches
+    \b(director(y|ies)|folder)\b
+
+DOWNSTREAM CHECK FOR TASK 8 (from backstop why_gate.txt M5; sets no parameter)
+  Skipped-prerequisite share of refused B (failing trigger) turns:
+    llama3.1:8b F2: 71/144 = 0.493
+    llama3.1:8b N1: 101/270 = 0.374
+    llama3.1:8b N2: 103/268 = 0.384
+    qwen2.5:7b F2: 44/82 = 0.537
+    qwen2.5:7b N1: 85/199 = 0.427
+    qwen2.5:7b N2: 88/194 = 0.454
+  range over model x arm: 0.374-0.537; the spec quotes 38-44% (midpoint 0.41).
+  Task 8: on smoke N0 data from the generator-dev pool, compute the share of failing trigger turns that
+  are skipped-prerequisite (same M5 classification) and compare it with 38-44%.

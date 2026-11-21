@@ -342,7 +342,7 @@ def _folder_names(t):
 
 
 def test_turn_kind_not_trivially_separable():
-    """With the placeholder params, simple wording rules classify turn kind with accuracy <= 0.85 (either
+    """At the current PARAMS, simple wording rules classify turn kind with accuracy <= 0.85 (either
     orientation): the location-phrase rule (the reviewer's literal phrases, and a stronger variant that checks the
     quoted name is a folder), "contains a quoted folder name", and "says here / current directory"."""
     from gen.families.navigation import LOC_FOUND

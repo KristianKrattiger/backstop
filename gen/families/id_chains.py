@@ -5,7 +5,7 @@ get_all_credit_cards). gen/*: frozen at registration; exploratory until then.
 Each task involves two of the three apps (`app_pair_weights`); each turn picks one. The family keeps its own model of
 each app and of which IDs the conversation has already shown (in user text or in an earlier ground-truth result), so
 each turn's ground truth runs from the state the previous turns left. Every number that shapes the distribution comes
-from `params` (gen/mix.py PARAMS["id_chains"], placeholders until Task 7).
+from `params` (gen/mix.py PARAMS["id_chains"]: BFCL-measured values and designer defaults, each tagged there).
 
 Each turn is a prerequisite turn with probability `prereq_turn_rate`, provided an unseen ID is available; a turn that
 wanted one but found none is owed to a later turn (as in preconditions). Otherwise it is plain.
@@ -19,7 +19,7 @@ wanted one but found none is owed to a later turn (as in preconditions). Otherwi
   or a booking), plus creates, listings and other reads. Plain turns refer to things by name as often as prerequisite
   turns do, so the wording does not give the kind away.
 """
-from ._common import call, say, wchoice, with_opener
+from ._common import call, say, wchoice, with_opener, turn_count, call_names
 from ..schema import TurnSpec
 
 TIX, MSG, TRV = "TicketAPI", "MessageAPI", "TravelAPI"
@@ -404,9 +404,23 @@ class _Travel:
 MODELS = {TIX: _Ticket, MSG: _Message, TRV: _Travel}
 
 
+ID_CALLS = frozenset({
+    "create_ticket", "get_ticket", "close_ticket", "resolve_ticket", "edit_ticket", "get_user_tickets",
+    "send_message", "delete_message", "view_messages_sent", "add_contact", "get_user_id", "list_users",
+    "get_message_stats", "search_messages",
+    "book_flight", "cancel_booking", "retrieve_invoice", "contact_customer_support", "purchase_insurance",
+    "get_credit_card_balance", "register_credit_card", "get_all_credit_cards", "get_booking_history"})
+
+
+def classify_gt_turn(calls):
+    """A BFCL turn of this call type: it calls a ticket, message, booking or card tool that acts on (or lists) an ID."""
+    return any(n in ID_CALLS for n in call_names(calls))
+
+
 class IdChains:
     name = "id_chains"
     apps = (TIX, MSG, TRV)
+    classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
         pair = wchoice(rng, params["app_pair_weights"])
@@ -415,7 +429,7 @@ class IdChains:
         for m in models:
             cfg.update(m.config())
         specs, owed = [], 0
-        for ti in range(rng.randint(*params["turns"])):
+        for ti in range(turn_count(rng, params)):
             want = rng.random() < params["prereq_turn_rate"]
             able = [m for m in models if m.can_prereq()]
             if (want or owed) and able:

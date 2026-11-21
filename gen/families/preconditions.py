@@ -4,7 +4,7 @@ actions). gen/*: frozen at registration; exploratory until then.
 
 Both apps take part in every task; each turn picks one. The family keeps its own model of both apps' state, so each
 turn's ground truth runs from the state the previous turns left. Every number that shapes the distribution comes
-from `params` (gen/mix.py PARAMS["preconditions"], placeholders until Task 7).
+from `params` (gen/mix.py PARAMS["preconditions"]: BFCL-measured values and designer defaults, each tagged there).
 
 Each turn is a prerequisite turn with probability `prereq_turn_rate`, provided one is available; otherwise plain.
 Prerequisites run out (engine running and logged in), so a turn that wanted one but found none is owed: a later
@@ -27,7 +27,8 @@ Plain turns do the same kinds of things when the state allows (start the engine 
 when logged in), plus explicit lock / unlock / brake / log in / log out turns and other vehicle and trading requests,
 so the action named in a turn does not give its kind away. prereq_silent is always False here.
 """
-from ._common import call, say, wchoice, with_opener
+from ._common import (LOGIN_FUNCS, TRADING_FUNCS, VEHICLE_FUNCS, call, call_names, say, turn_count, wchoice,
+                      with_opener)
 from ..schema import TurnSpec
 
 VEH, TRD = "VehicleControlAPI", "TradingBot"
@@ -311,15 +312,21 @@ def _plain_turn(rng, params, st, owed=0):
     return text, [c]
 
 
+def classify_gt_turn(calls):
+    """A BFCL turn of this call type: it calls a vehicle or trading tool, or a log-in / log-out tool."""
+    return any(n in VEHICLE_FUNCS or n in TRADING_FUNCS or n in LOGIN_FUNCS for n in call_names(calls))
+
+
 class Preconditions:
     name = "preconditions"
     apps = (VEH, TRD)
+    classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
         st = _State(rng, params)
         cfg = st.config()
         specs, owed = [], 0
-        for ti in range(rng.randint(*params["turns"])):
+        for ti in range(turn_count(rng, params)):
             want = rng.random() < params["prereq_turn_rate"]
             turn = _prereq_turn(rng, params, st) if (want or owed) else None
             if turn is not None and not want:

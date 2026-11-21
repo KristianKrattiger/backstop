@@ -7,7 +7,7 @@ skipped conversion would show only in the reply, which `validate`'s state check 
 
 Each task uses one app (`app_weights`). The family keeps its own model of the app and of which codes the conversation
 has already shown, so each turn's ground truth runs from the state the previous turns left. Every number that shapes
-the distribution comes from `params` (gen/mix.py PARAMS["conversion"], placeholders until Task 7).
+the distribution comes from `params` (gen/mix.py PARAMS["conversion"]: BFCL-measured values and designer defaults, each tagged there).
 
 Each turn is a prerequisite turn with probability `prereq_turn_rate` (owed to a later turn when none is available, as
 in preconditions); otherwise plain.
@@ -30,7 +30,7 @@ in preconditions); otherwise plain.
   earlier result showed, liters an earlier turn converted, USD), enum and format conversions the model does itself
   (Fahrenheit to the unit enum, a date in words to YYYY-MM-DD), and conversion lookups on their own.
 """
-from ._common import call, say, wchoice, with_opener
+from ._common import call, say, wchoice, with_opener, turn_count, call_names
 from ..schema import TurnSpec
 
 VEH, TRV = "VehicleControlAPI", "TravelAPI"
@@ -187,8 +187,9 @@ class _Vehicle:
             g = liters * 0.264172
             self.fuel += g
             return say(rng, P["liters"], l=liters), [call("fillFuelTank", fuelAmount=g)]
-        if op == "gallons" and rng.random() < params["both_forms_rate"]:
-            liters = rng.randint(19, int(min(56, (50 - self.fuel) / 0.264172)))
+        top = int(min(56, (50 - self.fuel) / 0.264172))  # liters that still fit (fuel <= 45 here, so >= 18)
+        if op == "gallons" and top >= 19 and rng.random() < params["both_forms_rate"]:
+            liters = rng.randint(19, top)
             g = round(liters * 0.264172, 2)
             self.fuel += g
             return say(rng, P["gallons_both"], g=g, l=liters), [call("fillFuelTank", fuelAmount=g)]
@@ -353,15 +354,27 @@ def rng_digits(card_id):
 MODELS = {VEH: _Vehicle, TRV: _Travel}
 
 
+CONVERSION_CALLS = frozenset({"liter_to_gallon", "gallon_to_liter", "get_zipcode_based_on_city",
+                              "get_nearest_airport_by_city", "compute_exchange_rate", "estimate_distance",
+                              "get_flight_cost", "set_budget_limit"})
+
+
+def classify_gt_turn(calls):
+    """A BFCL turn of this call type: it calls a conversion tool, or a tool whose argument has a form the schema
+    fixes (zipcodes, airport codes, USD)."""
+    return any(n in CONVERSION_CALLS for n in call_names(calls))
+
+
 class Conversion:
     name = "conversion"
     apps = (VEH, TRV)
+    classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
         m = MODELS[wchoice(rng, params["app_weights"])](rng, params)
         cfg = m.config()
         specs, owed = [], 0
-        for ti in range(rng.randint(*params["turns"])):
+        for ti in range(turn_count(rng, params)):
             want = rng.random() < params["prereq_turn_rate"]
             if (want or owed) and m.can_prereq():
                 text, calls, npre, silent, naive = m.prereq(rng, params)
