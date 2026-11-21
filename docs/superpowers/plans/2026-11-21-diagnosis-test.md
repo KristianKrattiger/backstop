@@ -40,9 +40,12 @@ verdict.
   - D recovery is at least 0.24;
   - Holm correction across H1 and H2, family-wise alpha 0.05;
   - guardrail margins come from a committed script before registration.
-- Skipped-prerequisite prevalence in generated fixable turns is calibrated to backstop's measured
-  38–44% (`backstop/evidence/outputs/why_gate.txt`). The calibration script reads that file; nobody
-  picks the value by hand.
+- Skipped-prerequisite prevalence in generated fixable turns is calibrated from BFCL base structure
+  (controller ruling R-A; `evidence/outputs/mix_calibration.txt`). [Wording corrected before
+  registration: backstop's 38–44% (`backstop/evidence/outputs/why_gate.txt`; 37–45% for stage 1 N1/N2
+  by its stored counts) is the skipped-prerequisite share among refused clean class-B turns in N1/N2,
+  passing and failing together, not a per-turn rate; the calibration script parses it as a downstream
+  check only.] Nobody picks the value by hand.
 - The confirmatory pool has at least 3,000 valid test tasks and uses templates only, with no
   paraphrase by an LLM.
 - GPU budget: if the power analysis puts the confirmatory run above 45 GPU h, stop and ask the owner
@@ -430,6 +433,9 @@ def test_prereq_rate_within_calibrated_band():
 - [ ] **Step 3:** Implement `calibrate_mix.py`.
   - `PREREQ_RATE` = the midpoint of the skipped-prerequisite share of B turns, as printed in backstop
     `evidence/outputs/why_gate.txt`. The script parses the file and fails if the line is missing.
+    [Superseded by controller ruling R-A: that share is among refused clean class-B turns in N1/N2
+    (passing and failing together), not a per-turn rate; per-family rates come from BFCL base structure
+    and the why_gate share is a downstream check.]
   - The family mix comes from labelling each BFCL base ground-truth turn by the family rules, using
     `gen.families.<x>.classify_gt_turn(calls) -> bool` (added to each family) and normalizing.
   - `STOP_CORRECT_SHARE` = the stop-correct share of turns in backstop's confirmatory set (miss turns
@@ -589,7 +595,7 @@ def test_resume_neither_duplicates_nor_skips(tmp_path):   # fake run_fn; stop af
   Report status when the owner says "check".
 - [ ] **Step 6:** When it finishes, commit `study/runs/` with sha256 values in the message, before any
   analysis.
-- [ ] **Step 7:** Run `python study/analyze.py`. Commit the report. Write `study/RESULTS.md` with the
+- [ ] **Step 7:** Run `python study/analyze.py --label confirmatory`. Commit the report. Write `study/RESULTS.md` with the
   registered verdict first, verbatim, then the secondaries labelled. Commit.
 
 ### Task 12: Exploratory extension

@@ -1,6 +1,7 @@
 """Registered analysis (spec 5.5 with Amendment 1, docs/AMENDMENT-1.md). Unit = task; every test pairs arms by task.
 
-  python -X utf8 study/analyze.py --runs study/runs --pool pools/test.jsonl --out study/analysis/report.txt
+  python -X utf8 study/analyze.py --label confirmatory --runs study/runs --pool pools/test.jsonl
+                                  --out study/analysis/report.txt        (one command line)
 
 Confirmatory (qwen2.5:7b, test split, branched execution):
   H1  recovery r = backstop why_gate `rr`, computed by study/smoke_report.py `recovery` (class-B turns: clean history,

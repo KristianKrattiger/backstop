@@ -116,9 +116,14 @@ Owner decisions this session:
   7. Stop-correct turns: a needed function is withheld, or a needed parameter isn't given. The model
      should stop or ask (the analog of miss_func and miss_param).
 - **Mix:**
-  - Prerequisite prevalence and the call-type mix are fixed to rates measured on the BFCL base set
-    (skipped prerequisites in 38–44% of B turns, per backstop's why-analysis). A committed script
-    computes them on dev data.
+  - Prerequisite prevalence and the call-type mix are fixed to rates measured on the BFCL base set.
+    A committed script computes them on dev data. [Wording corrected before registration, controller
+    ruling R-A: backstop's why-analysis figure (38–44% here; 37–45% for stage 1 N1/N2 by its stored
+    counts) is the skipped-prerequisite share among refused clean class-B turns in N1/N2, passing and
+    failing together. It is not a share of all turns, nor of failing trigger turns, so it does not set
+    the per-turn prerequisite rate; each family's rate is the share of its BFCL base turns with
+    prerequisite structure (`evidence/outputs/mix_calibration.txt`), and the 37–45% figure is a
+    downstream check on smoke runs.]
   - The stop-correct share is fixed in the PREREG.
 - **Phrasing:**
   - User turns come from templates with multiple phrasings per intent and slot fills drawn from the
