@@ -471,14 +471,14 @@ simulator `adapters/bfcl/vendor/bfcl/sim/*.py`, `tests/test_*.py`, `SOURCES.md`,
 - `study/analyze.py` b71e15b3a51eab33bd1b6e44ec22e267159a04c1755053921032f4144cc06d7e
 - `study/hashes.py` 0410debfcd50b4f86908adb945023bb977c3d248cc8122db527554d2bc4938de
 - `study/margins.py` bacf889204cadc2c5762079074e1136f58355b83401d9df599f9e49be0b4a246
-- `study/power.py` fe5877e258039bbc88cf1a567be8d92dfe20109bf806b01fd5e1c75834f84892
+- `study/power.py` 17986a9bc0c86d265fc64f9d594a4812a65a9b6441180cf9924747c023d4fc68
 - `study/run.py` e8404ad3fc75799e1253005771bd2ba9833cb3948430d3f20a09e06b9f5fa7b7
 - `study/runlib.py` dda32a6c74dcada1c347e210c5fc989c2c10ae072fd6e1da06abb10102354d70
 - `study/seeds.py` 5bbd4d49bc2797c87035098ef95a3c080f6001bfeff59247b974776594e144d4
 - `study/smoke.py` d284d3e527886e4702570df42e80bf3b5d5c3dc4593f99abc007b89da8b82462
-- `study/smoke_report.py` 61d966f8e0a7603effabae6ed1083aeb627cee2f388dadb0ed70064b0fd7ea31
+- `study/smoke_report.py` 098bd4e1067a87eaf3aa6cd9ef773cb0b1ec7e1f898cb5657e7d6167e782561d
 - `study/stattests.py` 1675f11967156b7ee54a6bcb05251516222967efe7c0d4f1b1d7a195c9ecdcde
-- `tests/test_analyze.py` 1283a26eb74f7ae6225ac680a56dbc7c8896a864650c2506e4af6b14b05bee50
+- `tests/test_analyze.py` 97b35a3949b80c895b299d7617a47543001878477ec21732974d3269a17c879c
 - `tests/test_branch.py` e252a397c21b1c26e0e278efea963a168810f583aeeeafa9a557e7df3644be4e
 - `tests/test_diagnose.py` 407938e9e8223ccf90648f6cf5d5f7b685694515ea1a23d7536344d11a26162b
 - `tests/test_families.py` f281a71a7721335a280064552ab608a734855b76e74d6e687ff68a9545501b65

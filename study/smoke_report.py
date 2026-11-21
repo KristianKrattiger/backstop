@@ -492,11 +492,18 @@ def run_files(runs, arm):
 
 
 def load_records(runs, model=None):
-    """Records of every run file under `runs`, in either naming (see `run_files`)."""
-    out = []
+    """Records of every run file under `runs`, in either naming (see `run_files`). A (model, task, arm, seed) seen
+    twice, e.g. the same run under smoke and run.py names, raises ValueError."""
+    out, seen = [], {}
     for arm in ARMS:
         for path in run_files(runs, arm):
-            out += _read_jsonl(path)
+            for r in _read_jsonl(path):
+                key = (r.get("model"), r["id"], r["arm"], r.get("seed"))
+                if key in seen:
+                    raise ValueError(f"duplicate run {key} in {seen[key]} and {os.path.basename(path)} under {runs}; "
+                                     "one directory must hold each (model, task, arm, seed) once")
+                seen[key] = os.path.basename(path)
+                out.append(r)
     models = {r["model"] for r in out}
     if model:
         out = [r for r in out if r["model"] == model]

@@ -492,3 +492,50 @@ def test_guard_pass_restores_bootstrap_size():
     before = an.BOOT
     pw.guard_pass(_clean_arms(10), n=20, reps=3, boot=50)
     assert an.BOOT == before
+
+
+# ---- Task 9 follow-up 2 ---------------------------------------------------------------------------------------------
+
+def test_guard_replicate_matches_analyze_composition():
+    """drift guard: one fixed resample of the branched smoke gives the same h1/h2/guard decisions and verdict through
+    power.replicate as through analyze.analyze (the registered composition)"""
+    from study import smoke_report as sr
+    runs = os.path.join(ROOT, "study", "smoke_branched")
+    records = sr.load_records(runs)
+    base = sr.load_task_map(POOL, {r["id"] for r in records})
+    for draw in ([0, 3, 3, 7, 12, 12, 12, 20, 25, 39] * 8, list(range(40)) + [5, 6, 7]):
+        recs = pw.resample(records, draw)
+        tasks = {r["id"]: base[r["id"].split("#")[0]] for r in recs}
+        R = an.analyze(recs, tasks)
+        mine = pw.replicate(recs, (an.G1_MARGIN, an.G1_CEILING, an.G2_CEILING))
+        assert mine["verdict"] == R["verdict"]
+        assert (mine["h1"], mine["h2"], mine["g1"], mine["g2"]) == (R["h1_ok"], R["h2_ok"], R["g1"][2], R["g2"][2])
+
+
+def test_resample_unique_ids_and_arms():
+    recs = _clean_arms(3)
+    out = pw.resample(recs, [1, 1, 2])
+    ids = {(r["id"], r["arm"]) for r in out}
+    assert len(out) == 9 and len(ids) == 9 and {r["arm"] for r in out} == {"N0", "N2", "D"}
+    assert all(r["id"].split("#")[0] in {"t1", "t2"} for r in out)
+
+
+def test_load_records_raises_on_duplicate_run_across_names(tmp_path):
+    from study import smoke_report as sr
+    import json as _json
+    _write_runpy_dir(tmp_path)
+    r = rec("gen_0", "D", [turn(0)], seed=1)
+    r["model"] = "qwen2.5:7b"
+    (tmp_path / "qwen2.5-7b_D.jsonl").write_text(_json.dumps(r) + "\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="duplicate"):
+        sr.load_records(str(tmp_path))
+
+
+def test_load_records_mixed_names_without_duplicates_is_fine(tmp_path):
+    from study import smoke_report as sr
+    import json as _json
+    _write_runpy_dir(tmp_path)
+    r = rec("gen_0", "D", [turn(0)], seed=2)      # same task and arm, another seed: not a duplicate
+    r["model"] = "qwen2.5:7b"
+    (tmp_path / "qwen2.5-7b_D.jsonl").write_text(_json.dumps(r) + "\n", encoding="utf-8")
+    assert len(sr.load_records(str(tmp_path))) == 13

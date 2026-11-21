@@ -27,9 +27,13 @@ CAVEAT: verdict-level power ("Deployable ...") is lower than the joint H1/H2 pow
 
 GUARDRAIL AND VERDICT PASS PROBABILITY (exploratory; Task 9 follow-up): 1000 replicates, RNG seed 20261121; each replicate draws n tasks with replacement from the 40 branched smoke tasks and applies the REGISTERED study/analyze.py functions (h1, h2, holm, g1, g2, verdict) with G1 margin 0.1634, G1 ceiling 0.1390, G2 ceiling 1.744 (margins.compute()); the bootstrap inside each replicate uses 1000 draws instead of the registered 10000 (runtime).
   This resamples 40 smoke tasks, so it inherits their rates exactly (N0's post-fork wrong actions, D's pushed stops, the smoke's observed D-N0 gain +3/40 and recovery rates), not the planning targets (+0.05, r_D 0.40); with so few source tasks it is a rough guide, not a power claim.
-  n 275 (joint n, measured disc): P(G1) 0.999, P(G2) 0.476, P(both guardrails) 0.476; P(H1) 0.996, P(H2) 1.000; P("Deployable ...") 0.476
-  n 675 (recommended / joint n, disc upper bound): P(G1) 1.000, P(G2) 0.826, P(both guardrails) 0.826; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.826
-  n 2775 (n that fits 45 h): P(G1) 1.000, P(G2) 0.999, P(both guardrails) 0.999; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.999
+  The smoke has c = 0 (no task where N0 passes and D fails), so no resample can fail H2: P(H2) = 1.000 and P("Deployable ...") below are OPTIMISTIC UPPER BOUNDS, driven only by the guardrails and H1. The pessimistic counterpart is the analytic H2 power above: n 675 at the discordance's Wilson upper bound 0.199 (H2 power 0.824 at +0.05).
+  n 275 (joint n, measured disc, 4.4 GPU h): P(G1) 0.999, P(G2) 0.476, P(both guardrails) 0.476; P(H1) 0.996, P(H2) 1.000; P("Deployable ...") 0.476
+  n 675 (recommended / joint n, disc upper bound, 10.9 GPU h): P(G1) 1.000, P(G2) 0.826, P(both guardrails) 0.826; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.826
+  n 1000 (16.1 GPU h): P(G1) 1.000, P(G2) 0.929, P(both guardrails) 0.929; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.929
+  n 1500 (24.1 GPU h): P(G1) 1.000, P(G2) 0.982, P(both guardrails) 0.982; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.982
+  n 2000 (32.2 GPU h): P(G1) 1.000, P(G2) 0.994, P(both guardrails) 0.994; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.994
+  n 2775 (n that fits 45 h, 44.6 GPU h): P(G1) 1.000, P(G2) 0.999, P(both guardrails) 0.999; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.999
 
 SENSITIVITY (not used for n; H2 power at the recommended n by discordance, and H1 n by coverage / r_N2)
   disc 0.075: H2 power at +0.05 0.999, +0.03 0.791; MDE 0.035

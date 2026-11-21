@@ -193,6 +193,7 @@ def _f(x, spec=".3f"):
 # ---- guardrail and verdict pass probability by task resampling (Task 9 follow-up; exploratory) ----------------------
 
 GUARD_REPS, GUARD_BOOT = 1000, 1000
+GUARD_EXTRA_N = (1000, 1500, 2000)
 
 
 def registered_margins():
@@ -205,39 +206,64 @@ def registered_margins():
         return an.G1_MARGIN, an.G1_CEILING, an.G2_CEILING, "study/analyze.py constants (backstop not present)"
 
 
-def guard_pass(records, n, reps=GUARD_REPS, boot=GUARD_BOOT, seed=SEED, margins=None):
-    """Share of `reps` simulated studies of n tasks, each drawn with replacement from the tasks of `records` (tasks
-    with N0, N2 and D), in which the REGISTERED study/analyze.py functions pass: g1, g2, h1 (+ Holm), h2 (+ Holm),
-    both guardrails, and the verdict "Deployable ...". Each drawn copy gets a unique task id so the registered pairing
-    keeps duplicates apart. Inside each replicate analyze.BOOT is set to `boot` (restored afterwards)."""
-    g1m, g1c, g2c = (margins or registered_margins())[:3]
+GUARD_ARMS = ("N0", "N2", "D")
+
+
+def _task_table(records):
+    """{(id, seed): {arm: record}} over tasks that have every arm in GUARD_ARMS, and the sorted keys"""
     by_task = {}
     for r in records:
-        by_task.setdefault(r["id"], {})[r["arm"]] = r
-    ids = sorted(i for i, v in by_task.items() if all(a in v for a in ("N0", "N2", "D")))
+        by_task.setdefault((r["id"], r.get("seed")), {})[r["arm"]] = r
+    keys = sorted((k for k, v in by_task.items() if all(a in v for a in GUARD_ARMS)), key=str)
+    return by_task, keys
+
+
+def resample(records, draw, _table=None):
+    """Records of one simulated study: for each position j of `draw` (indices into the sorted task keys), a shallow
+    copy of that task's N0, N2 and D records with the id `<id>#<j>`, so the registered pairing keeps copies apart."""
+    by_task, keys = _table or _task_table(records)
+    out = []
+    for j, k in enumerate(draw):
+        for a in GUARD_ARMS:
+            out.append(dict(by_task[keys[k]][a], id=f"{keys[k][0]}#{j}"))
+    return out
+
+
+def replicate(records, margins):
+    """The registered decisions on one set of records, composed as analyze.analyze does: h1 and h2 with Holm,
+    h1_ok, g1, g2, verdict. `margins` = (G1 margin, G1 ceiling, G2 ceiling)."""
+    g1m, g1c, g2c = margins[:3]
+    A = sr.by_arm(records)
+    r1, r2 = an.h1(A["D"], A["N2"]), an.h2(A["D"], A["N0"])
+    p1, p2 = an.holm([r1["p"], r2["p"]])
+    ok1, ok2 = an.h1_ok(r1, p1), p2 < an.ALPHA
+    G1 = an.g1(A["D"], A["N2"], g1m, g1c)[2]
+    G2 = an.g2(A["D"], A["N0"], g2c)[2]
+    return {"h1": ok1, "h2": ok2, "g1": G1, "g2": G2, "guards": G1 and G2,
+            "verdict": an.verdict(ok1, ok2, G1 and G2)}
+
+
+def guard_pass(records, n, reps=GUARD_REPS, boot=GUARD_BOOT, seed=SEED, margins=None):
+    """Share of `reps` simulated studies of n tasks, each drawn with replacement from the tasks of `records` (tasks
+    with N0, N2 and D), in which the REGISTERED study/analyze.py functions pass (`replicate`): g1, g2, h1 (+ Holm),
+    h2 (+ Holm), both guardrails, and the verdict "Deployable ...". Inside each replicate analyze.BOOT is set to
+    `boot` (restored afterwards)."""
+    margins = (margins or registered_margins())[:3]
+    table = _task_table(records)
     rng = np.random.default_rng([seed, n, 3])
     hits = dict.fromkeys(("g1", "g2", "guards", "h1", "h2", "deployable"), 0)
     saved = an.BOOT
     an.BOOT = boot
     try:
         for _ in range(reps):
-            draw = rng.integers(0, len(ids), n)
-            arms = {a: [] for a in ("N0", "N2", "D")}
-            for j, k in enumerate(draw):
-                for a in arms:
-                    arms[a].append(dict(by_task[ids[k]][a], id=f"{ids[k]}#{j}"))
-            r1, r2 = an.h1(arms["D"], arms["N2"]), an.h2(arms["D"], arms["N0"])
-            p1, p2 = an.holm([r1["p"], r2["p"]])
-            ok1, ok2 = an.h1_ok(r1, p1), p2 < an.ALPHA
-            G1 = an.g1(arms["D"], arms["N2"], g1m, g1c)[2]
-            G2 = an.g2(arms["D"], arms["N0"], g2c)[2]
-            for key, ok in (("g1", G1), ("g2", G2), ("guards", G1 and G2), ("h1", ok1), ("h2", ok2),
-                            ("deployable", an.verdict(ok1, ok2, G1 and G2) == an.VERDICTS["pass"])):
-                hits[key] += bool(ok)
+            rep = replicate(resample(records, rng.integers(0, len(table[1]), n), table), margins)
+            rep["deployable"] = rep["verdict"] == an.VERDICTS["pass"]
+            for key in hits:
+                hits[key] += bool(rep[key])
     finally:
         an.BOOT = saved
     out = {k: v / reps for k, v in hits.items()}
-    out.update(reps=reps, boot=boot, n=n, tasks=len(ids))
+    out.update(reps=reps, boot=boot, n=n, tasks=len(table[1]))
     return out
 
 
@@ -348,11 +374,21 @@ def report(runs=RUNS, sims=5000, allow_incomplete=False, guard_reps=GUARD_REPS, 
     P(f"  This resamples {m['tasks']} smoke tasks, so it inherits their rates exactly (N0's post-fork wrong actions, "
       f"D's pushed stops, the smoke's observed D-N0 gain {m['b'] - m['c']:+d}/{m['tasks']} and recovery rates), "
       "not the planning targets (+0.05, r_D 0.40); with so few source tasks it is a rough guide, not a power claim.")
+    if m["c"] == 0:
+        P(f"  The smoke has c = 0 (no task where N0 passes and D fails), so no resample can fail H2: P(H2) = 1.000 and "
+          f"P(\"Deployable ...\") below are OPTIMISTIC UPPER BOUNDS, driven only by the guardrails and H1. The "
+          f"pessimistic counterpart is the analytic H2 power above: n {nj_hi} at the discordance's Wilson upper bound "
+          f"{hi_inputs['disc']:.3f} (H2 power {h2_power(nj_hi, hi_inputs['disc'], EFFECT_H2, sims):.3f} at +0.05)."
+          if nj_hi else "  The smoke has c = 0, so no resample can fail H2; P(H2) and P(Deployable) are upper bounds.")
     recs_all = sr.load_records(runs)
-    for label, n_ in (("joint n, measured disc", nj), ("recommended / joint n, disc upper bound", recommended),
-                      ("n that fits 45 h", n_cap)):
-        if not n_:
+    rows = [(nj, "joint n, measured disc"), (recommended, "recommended / joint n, disc upper bound")]
+    rows += [(k, "") for k in GUARD_EXTRA_N] + [(n_cap, "n that fits 45 h")]
+    seen = set()
+    for n_, label in sorted((r for r in rows if r[0]), key=lambda r: r[0]):
+        if n_ in seen:
             continue
+        seen.add(n_)
+        label = ", ".join(x for x in (label, f"{n_ * mpt / 60:.1f} GPU h" if mpt else "") if x)
         g = guard_pass(recs_all, n_, reps=guard_reps, boot=guard_boot)
         P(f"  n {n_} ({label}): P(G1) {g['g1']:.3f}, P(G2) {g['g2']:.3f}, P(both guardrails) {g['guards']:.3f}; "
           f"P(H1) {g['h1']:.3f}, P(H2) {g['h2']:.3f}; P(\"Deployable ...\") {g['deployable']:.3f}")
