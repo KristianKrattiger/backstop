@@ -1,0 +1,40 @@
+{
+  "seed_source": "test",
+  "commit": "57c1c4a4162ace867f556d79aa69b6f0d7ba29ab",
+  "k": 3000,
+  "exclude": [
+    "pools/generator_dev.jsonl"
+  ],
+  "seeds": 3058,
+  "valid": 3000,
+  "dropped_by_reason": {
+    "conversion: no prerequisite-only value": 1
+  },
+  "duplicates_removed": 19,
+  "duplicates_by_family": {
+    "stop_correct": 19
+  },
+  "excluded": 38,
+  "per_family": {
+    "conversion": 177,
+    "id_chains": 328,
+    "multi_call": 103,
+    "navigation": 187,
+    "preconditions": 451,
+    "read_write": 94,
+    "stop_correct": 1660
+  },
+  "realized_prereq_rate": {
+    "conversion": 0.4785,
+    "id_chains": 0.1227,
+    "multi_call": 0.6818,
+    "navigation": 0.255,
+    "preconditions": 0.194,
+    "read_write": 0.3678
+  },
+  "prereq_rate_nonstop_turns": 0.2496,
+  "stop_correct_turn_share": 0.1551,
+  "fixable_turns_per_task": 0.7527,
+  "stop_correct_duplicates_per_1000": 11.32,
+  "turns": 10705
+}
