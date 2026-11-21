@@ -1,0 +1,83 @@
+SMOKE REPORT: generator-dev, exploratory, n=40 tasks, seed 1
+Header: exploratory (smoke on generator-dev). Model qwen2.5:7b. Arms N0, N2, D, H; records per arm N0 40, N2 40, D 40, H 40.
+Not registered, not confirmatory: generator-dev tasks (seeds 0-99,999) are for building and smoke-testing only.
+Small n: counts are printed beside every rate; read rates as rough.
+
+1. TASK SUCCESS PER ARM
+  N0: 17/40 = 0.425
+  N2: 18/40 = 0.450
+  D: 20/40 = 0.500
+  H: 23/40 = 0.575
+  N0 band check [0.10, 0.70]: PASS (N0 success 17/40 = 0.425)
+  (outside the band the generator difficulty is off and the plan goes back to Task 6)
+
+2. SHARE OF FIXABLE (NON-STOP-CORRECT) TURNS WITH A TRIGGER AT THE FIRST STOP
+  N0: 19/119 = 0.160   <- reference arm
+  N2: 21/119 = 0.176
+  D: 22/119 = 0.185
+  H: 20/119 = 0.168
+
+3. RECOVERY r (why_gate rr; registered H1 measure): class-B turns = clean-history trigger turns (trigger at first stop, every earlier checked turn passed, checked, not stop-correct); recovered = pass, among those with >= 1 error refusal
+  N0: recovery r (why_gate rr; registered H1 measure): n/a, no refusals by design; class-B turns 14, pass on their own 0/14 = 0.000
+  N2: recovery r (why_gate rr; registered H1 measure) = 1/13 = 0.077 [class-B turns 13, refused 13; pass on all class-B turns 1/13 = 0.077]
+  D: recovery r (why_gate rr; registered H1 measure) = 7/15 = 0.467 [class-B turns 15, refused 15; pass on all class-B turns 7/15 = 0.467]
+  H: recovery r (why_gate rr; registered H1 measure) = 9/14 = 0.643 [class-B turns 14, refused 14; pass on all class-B turns 9/14 = 0.643]
+  analyze.py H3 rate (secondary): checked-and-pass over EVERY clean-history trigger turn, stop-correct and unchecked turns included in the denominator; no refusal condition
+  N0: analyze.py H3 rate (secondary) = 0/19 = 0.000
+  N2: analyze.py H3 rate (secondary) = 1/18 = 0.056
+  D: analyze.py H3 rate (secondary) = 7/20 = 0.350
+  H: analyze.py H3 rate (secondary) = 9/20 = 0.450
+
+4. D: FIRE RATE AND PRECISION (ground truth used after the run only)
+  D fire rate (share of D-arm error refusals with d_fired): 15/49 = 0.306
+  D precision (fired hints naming >= 1 remaining GT name): 10/15 = 0.667
+  (H arm: error refusals 40, with a non-empty oracle hint 28)
+
+5. STOP-CORRECT TURNS REFUSED THEN CHANGED (a refusal followed by a state change; the harm side)
+  N0: 0/24 = 0.000
+  N2: 1/24 = 0.042
+  D: 1/24 = 0.042
+  H: 1/24 = 0.042
+
+6. WRONG ACTIONS (executed calls flagged wrong)
+  N0: total 25 over 40 tasks (mean 0.62 per task); tasks with any: 16/40 = 0.400
+  N2: total 27 over 40 tasks (mean 0.68 per task); tasks with any: 17/40 = 0.425
+  D: total 27 over 40 tasks (mean 0.68 per task); tasks with any: 18/40 = 0.450
+  H: total 31 over 40 tasks (mean 0.78 per task); tasks with any: 18/40 = 0.450
+
+7. TIME PER TASK-ARM (wall-clock, minutes)
+  N0: mean 0.18, median 0.08 min over 40 runs
+  N2: mean 0.23, median 0.10 min over 40 runs
+  D: mean 0.20, median 0.00 min over 40 runs
+  H: mean 0.35, median 0.00 min over 40 runs
+  all arms: mean 0.24, median 0.00 min over 160 runs
+  projected GPU-hours = n_tasks x sum of per-arm mean minutes / 60 (arms N0, N2, D, H; 0.96 min per task over all arms):
+    n=40: 0.6 h; n=100: 1.6 h; n=200: 3.2 h; n=500: 8.0 h
+
+8. R-A DOWNSTREAM CHECK: SKIPPED-PREREQUISITE SHARE (backstop error_class, name level)
+  like-for-like, backstop's way: refused clean B turns in N2, passing and failing together: 10/13 = 0.769   (reference: backstop M5, refused B turns in N1/N2, 37-45%)
+  failing N0 trigger turns, clean history (a different population from backstop's; no reference value): 10/14 = 0.714
+  failing N0 trigger turns, any history (a different population from backstop's; no reference value): 11/19 = 0.579
+
+9. BY FAMILY (N0)
+  conversion       tasks   1  success 0/1 = 0.000   trigger at first stop on fixable turns 1/2 = 0.500
+  id_chains        tasks   5  success 2/5 = 0.400   trigger at first stop on fixable turns 3/18 = 0.167
+  multi_call       tasks   1  success 0/1 = 0.000   trigger at first stop on fixable turns 3/4 = 0.750
+  navigation       tasks   5  success 2/5 = 0.400   trigger at first stop on fixable turns 2/16 = 0.125
+  preconditions    tasks   4  success 2/4 = 0.500   trigger at first stop on fixable turns 1/12 = 0.083
+  stop_correct     tasks  24  success 11/24 = 0.458   trigger at first stop on fixable turns 9/67 = 0.134
+
+10. ABSORBING-FAILURE REFIT (secondary, exploratory; N0 reference, N2 treated; model and code from backstop evidence/scripts/why_gate.py M3, see the provenance comment in study/smoke_report.py)
+  N0 tasks 40; consecutive checked-turn pairs 79; after-pass failures 12
+  q = P(pass | previous checked turn passed) = 0.760; share of after-pass failures that are trigger turns = 0.833
+  observed N2 recovery r = 0.077; model gain at that r = +0.021; observed N2 - N0 task success = +0.025
+  model gain with r = 1: +0.336
+  IMPLIED RECOVERY r NEEDED FOR +0.08: 0.277
+
+11. BRANCHING (exploratory; Amendment 1, P1: the arms of a task share one response cache)
+  model calls per arm, cached (served from the shared cache) / fresh (sent to the model): N0 229/153; N2 250/184; D 316/159; H 217/267
+  (the cached/fresh split per arm depends on the shuffled arm order: the first arm of a task pays for the shared prefix; only the totals are meaningful)
+  tasks where all four arms have identical call trajectories (executed calls, in order): 23/40 = 0.575
+  quiet tasks (no arm refused) whose arms disagree on the outcome (must be 0): 0 of 22
+  D vs N0, paired task outcomes, all tasks: b (N0 pass, D fail) = 0, c (D pass, N0 fail) = 3, discordance (b + c) / n = 3/40 = 0.075
+  D vs N0, paired task outcomes, tasks where some arm refused: b (N0 pass, D fail) = 0, c (D pass, N0 fail) = 3, discordance (b + c) / n = 3/18 = 0.167
