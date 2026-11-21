@@ -100,13 +100,15 @@ def _prereq_rates(tasks):
     return rates
 
 
-def build_pool(seeds, want=None):
+def build_pool(seeds, want=None, exclude=()):
     """Tasks for `seeds` (family drawn from MIX per seed), deduplicated by content_hash, and a report. With `want`,
-    stops once that many valid unique tasks are in hand.
+    stops once that many valid unique tasks are in hand (so `seeds` should be able to run past `want`). Tasks whose
+    content_hash is in `exclude` (e.g. the dev pool, when building a test pool) are skipped and counted.
 
     Report: seeds used, valid, dropped by reason, duplicates removed (and by family), per-family counts, realized prerequisite rate
     per family (fixable_prereq share of the family's turns), and the pool's stop-correct share of turns."""
-    pool, hashes = [], set()
+    pool, hashes, exclude = [], set(), set(exclude)
+    excluded = 0
     dropped, dups, used = collections.Counter(), collections.Counter(), 0
     for seed in seeds:
         if want is not None and len(pool) >= want:
@@ -115,6 +117,8 @@ def build_pool(seeds, want=None):
         task, why = _build(seed, None)
         if task is None:
             dropped[why] += 1
+        elif task["content_hash"] in exclude:
+            excluded += 1
         elif task["content_hash"] in hashes:
             dups[task["family"]] += 1
         else:
@@ -128,10 +132,14 @@ def build_pool(seeds, want=None):
         "dropped_by_reason": dict(sorted(dropped.items())),
         "duplicates_removed": sum(dups.values()),
         "duplicates_by_family": dict(sorted(dups.items())),
+        "excluded": excluded,
         "per_family": dict(sorted(collections.Counter(t["family"] for t in pool).items())),
         "realized_prereq_rate": _prereq_rates(pool),
         "prereq_rate_nonstop_turns": round(nonstop.count("fixable_prereq") / len(nonstop), 4) if nonstop else 0.0,
         "stop_correct_turn_share": round(kinds.count("stop_correct") / len(kinds), 4) if kinds else 0.0,
+        "fixable_turns_per_task": round(kinds.count("fixable_prereq") / len(pool), 4) if pool else 0.0,
+        "stop_correct_duplicates_per_1000": round(1000 * dups["stop_correct"] / max(
+            1, dups["stop_correct"] + sum(t["family"] == "stop_correct" for t in pool)), 2),
         "turns": len(kinds),
     }
     return pool, report

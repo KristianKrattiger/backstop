@@ -13,8 +13,10 @@ SOURCES
   backstop confirmatory set: tasks.confirmatory_tasks() (base + miss_func + miss_param, pilot excluded)
   backstop why_gate: $BACKSTOP_SRC/evidence/outputs/why_gate.txt (read-only)
 
-PRIORITY (fixed before any share was computed; first matching family wins)
+PRIORITY (first matching family wins)
   conversion > id_chains > read_write > multi_call > preconditions > navigation
+  The designer wrote this order in an uncommitted prototype before its first run and did not change it
+  after seeing the shares. That cannot be verified: the prototype was not committed.
   stop_correct is not labelled on BFCL base (base has no stop-correct turns); its share comes from
   STOP_CORRECT_SHARE.
   Family rules (gen/families/<x>.py classify_gt_turn):
@@ -31,36 +33,90 @@ BFCL BASE TURNS
   matching no family: 19/731 = 0.026
     verify_traveler_information x7, mean x6, logarithm x3, list_all_airports x2, standard_deviation x1
 
-  family          turns  share   structure  rate    (error / order / value / validate-literal)
-  conversion         92  0.129      42      0.457   (7 / 4 / 38 / 9)
+  family          turns  share   structure  rate    (error / order / value / validate-literal; a turn
+                                                     can show several)
+  conversion         92  0.129      45      0.489   (7 / 4 / 42 / 9)
   id_chains         175  0.246      21      0.120   (20 / 4 / 7 / 23)
-  read_write         51  0.072      13      0.255   (13 / 1 / 2 / 14)
-  multi_call         57  0.080      40      0.702   (25 / 21 / 9 / 34)
+  read_write         51  0.072      16      0.314   (13 / 1 / 7 / 14)
+  multi_call         57  0.080      40      0.702   (25 / 21 / 10 / 34)
   preconditions     238  0.334      49      0.206   (27 / 23 / 21 / 30)
   navigation         99  0.139      26      0.263   (17 / 8 / 2 / 23)
-  all labelled turns: structure 0.268
+  all labelled turns: structure 0.277
 
   Structure rule (prereq_structure): for k = 1..len-1, skip the first k calls on a fresh Env at the turn.
   error: call k errors (and does not in the full ground truth). order: the remaining calls return other
   text, or running them before the first k ends in another state (the plan's 'end state differs', tested
-  as order dependence so independent actions in one turn do not count). value: a remaining call uses a
-  literal that only the skipped calls' output holds (gen.schema.dependent_values). Single-call turns have
-  no within-turn prerequisite. validate-literal (skip, then compare end states directly) is shown for
-  reference only: it counts every independent state-changing call.
+  as order dependence so independent actions in one turn do not count). value: a remaining call takes a
+  value only the skipped calls' output holds (value_dependency): an exact literal (as in
+  gen.schema.dependent_values); or a number equal to an output number, or to it rounded to the argument's
+  written decimal places (|x - v| <= half a unit in v's last decimal; integers exact, integers below 10
+  ignored), also when written inside a string argument (two or more digits); or an output text fragment
+  (8+ characters, split at newlines) inside a string argument. The value must appear in no
+  text the model saw before (user turns so far, earlier results). Single-call turns have no within-turn
+  prerequisite. validate-literal (skip, then compare end states directly) is shown for reference only: it
+  counts every independent state-changing call.
 
-MEASURED VALUES
-  MIX = {'conversion': 0.0581, 'id_chains': 0.1106, 'read_write': 0.0322, 'multi_call': 0.036, 'preconditions': 0.1504, 'navigation': 0.0625, 'stop_correct': 0.5502}
+STRUCTURE TYPE BEHIND EACH FAMILY'S RATE (for the owner at the Task 8 checkpoint; families not redesigned)
+  Each structured turn is counted once, by its primary type: error (skipping makes the next call error),
+  else value (a value only the skipped output holds), else order (silent order dependence). Top call
+  pairs are (last skipped call -> first remaining call).
+  conversion: error 7, value 38, order 0
+    error: pressBrakePedal->startEngine x4, set_budget_limit->book_flight x1, book_flight->retrieve_invoice x1
+    value: get_zipcode_based_on_city->get_zipcode_based_on_city x18, compute_exchange_rate->set_budget_limit x7, list_all_airports->get_flight_cost x4
+  id_chains: error 20, value 0, order 1
+    error: ticket_login->create_ticket x8, message_login->send_message x4, add_contact->send_message x2
+    order: send_message->view_messages_sent x1
+  read_write: error 13, value 3, order 0
+    error: authenticate_twitter->post_tweet x7, touch->echo x4, pressBrakePedal->startEngine x2
+    value: diff->post_tweet x1, check_tire_pressure->post_tweet x1, get_stock_info->post_tweet x1
+  multi_call: error 25, value 8, order 7
+    error: pressBrakePedal->startEngine x11, touch->echo x7, cd->cd x2
+    value: find_nearest_tire_shop->set_navigation x7, mv->cd x1
+    order: cp->cd x4, mkdir->cp x1, mv->cd x1
+  preconditions: error 27, value 21, order 1
+    error: pressBrakePedal->startEngine x27
+    value: get_stock_info->place_order x18, displayCarStatus->lockDoors x1, get_available_stocks->add_to_watchlist x1
+    order: add_to_watchlist->get_watchlist x1
+  navigation: error 17, value 1, order 8
+    error: cd->cat x4, cd->grep x3, cd->mv x3
+    value: cat->mean x1
+    order: cd->touch x4, cd->mkdir x2, cd->find x1
+  Family vs structure mismatches (disclosed, not fixed): where the pairs above are log-ins
+  (authenticate_twitter, message_login, ticket_login, ...) or price reads (get_stock_info -> place_order),
+  the family's rate counts a different kind of prerequisite from the one its generator writes.
+
+MEASURED AND DERIVED VALUES
+  MIX = {'conversion': 0.0578, 'id_chains': 0.11, 'read_write': 0.0321, 'multi_call': 0.0358, 'preconditions': 0.1497, 'navigation': 0.0622, 'stop_correct': 0.5524}
     six call-type families in proportion to their labelled BFCL turns, scaled to 1 - MIX[stop_correct]
-    MIX[stop_correct] = s*E_o / (1 - s*E_sc + s*E_o) = 0.5502, with s = STOP_CORRECT_SHARE, E_o = 3.525
-    (mean TURN_WEIGHTS turns), E_sc = 3.5 (2 + mean plain_before + mean plain_after, designer defaults)
-  PREREQ_TURN_RATE = {'conversion': 0.4565, 'id_chains': 0.12, 'read_write': 0.2549, 'multi_call': 0.7018, 'preconditions': 0.2059, 'navigation': 0.2626}
-  STOP_CORRECT_SHARE = 0.1567 = 306/1953 miss turns over all turns, 450 tasks {'base': 150, 'miss_func': 150, 'miss_param': 150}
+    MIX[stop_correct] = s * E = 0.5523, with s = STOP_CORRECT_SHARE and E = 3.525
+    the mean TURN_WEIGHTS turns (every task, stop_correct included, has TURN_WEIGHTS turns, and a
+    stop_correct task has one stop turn)
+  PREREQ_TURN_RATE = {'conversion': 0.4891, 'id_chains': 0.12, 'read_write': 0.3137, 'multi_call': 0.7018, 'preconditions': 0.2059, 'navigation': 0.2626}
+  STOP_CORRECT_SHARE = 0.1567 = 306/1953 miss turns over all turns, 450 tasks {'base': 150, 'miss_func': 150, 'miss_param': 150}.
+    Registered choice: it reflects backstop's confirmatory set composition (150 base / 150 miss_func /
+    150 miss_param by design), not a natural BFCL rate.
   TURN_WEIGHTS = {2: 40, 3: 50, 4: 50, 5: 43} (BFCL tasks by turn count: {1: 3, 2: 40, 3: 50, 4: 50, 5: 43, 6: 12, 7: 2}; outside 2-5 left out)
-  PREREQ_RATE = 0.1436 (implied fixable_prereq share of non-stop turns in the pool)
+  PREREQ_RATE = 0.2766: derived, the six families' rates weighted by MIX (the BFCL pooled
+    structure rate is 0.2767). It is the target for the pool's fixable_prereq share of
+    non-stop turns: stop_correct tasks' non-stop turns come from the call-type families.
   NAV_EXPLICIT_RATE = 0.3077 = 8/26 navigation turns with structure whose text matches
     \b(go|navigate|head|cd|switch|change|pop|move)\b[^.]{0,30}\b(director(y|ies)|folder|dir)\b
   NAV_PLAIN_FOLDER_RATE = 0.3973 = 29/73 navigation turns without structure whose text matches
     \b(director(y|ies)|folder)\b
+  MULTI_PLAIN_FOLDER_RATE = 0.3333 = 2/6 multi_call turns without structure that call a file-system tool and whose
+    text matches NAMES_FOLDER. Recorded only: PARAMS['multi_call']['plain_names_folder_rate'] (0.85) is a
+    designer override of this measured rate, for separability at the measured multi_call prerequisite
+    rate (controller ruling R-D).
+
+WORDING RATES TRIED AND NOT ADOPTED (these PARAMS stay designer defaults)
+  preconditions explicit_rate: 8/49 structured preconditions turns match
+    brake|lock|log ?in|sign ?in|authenticat
+    Not adopted: it counts any mention ('I have secured my car by locking all doors'), not the user saying
+    what to do first, which is what explicit_rate means.
+  conversion explicit_rate: 20/45 structured conversion turns match
+    zip ?code|postal|airport|gallon|liter|litre|USD|dollar
+    Not adopted: it counts the raw unit the user gives (liters) as well as the form the tool needs, so it
+    does not measure naming the needed form.
 
 DOWNSTREAM CHECK FOR TASK 8 (from backstop why_gate.txt M5; sets no parameter)
   Skipped-prerequisite share of refused B (failing trigger) turns:

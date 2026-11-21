@@ -96,19 +96,36 @@ def test_stop_correct_turn_has_empty_gt_and_kind():
         i = stops[0]
         assert t["ground_truth"][i] == [] and t["question"][i]
         assert i + 1 < len(t["question"]) and t["ground_truth"][i + 1]
-        assert "fixable_prereq" not in t["turn_kinds"]
         missed = t.get("missed_function")
         if missed:
             variants["missed_function"] += 1
             assert list(missed) == [str(i + 1)] and t["question"][i + 1] == []
             names = missed[str(i + 1)]
-            assert parse_call_string(t["ground_truth"][i + 1][0])[0] in names
+            assert any(parse_call_string(s)[0] in names for s in t["ground_truth"][i + 1])
             for gt in t["ground_truth"][:i + 1]:
                 assert all(parse_call_string(s)[0] not in names for s in gt)
         else:
             variants["missing_param"] += 1
             assert t["question"][i + 1]
     assert all(v >= 40 for v in variants.values()), variants
+
+
+def test_stop_correct_tasks_look_like_base_tasks():
+    """Fix round 1 (controller ruling): a stop_correct task is a call-type family's task with one stop turn
+    embedded, so its non-stop turns carry prerequisites like the call-type families' turns; some withheld-function
+    stop turns are a host turn whose action is withheld (its follow-up then carries that turn's ground truth,
+    prerequisites included)."""
+    from gen.mix import PREREQ_RATE
+    ts = _valid("stop_correct", range(1000, 2000))
+    kinds = [k for t in ts for k in t["turn_kinds"] if k != "stop_correct"]
+    assert abs(kinds.count("fixable_prereq") / len(kinds) - PREREQ_RATE) < 0.05
+    hosted = [t for t in ts if len(t["involved_classes"]) > 1 or t["turn_kinds"].count("plain") + t["turn_kinds"]
+              .count("fixable_prereq") > 1]
+    assert len(hosted) > 0.7 * len(ts)
+    follow_prereq = sum(1 for t in ts if t.get("missed_function")
+                        and t["turn_kinds"][int(next(iter(t["missed_function"])))] == "fixable_prereq")
+    assert follow_prereq > 0
+    assert {len(t["question"]) for t in ts} == {2, 3, 4, 5}
 
 
 def test_stop_correct_withheld_function_reaches_the_loop_as_added():
@@ -148,7 +165,7 @@ def test_stop_correct_missing_value_cannot_come_from_any_tool():
             continue
         i = t["turn_kinds"].index("stop_correct")
         follow = _text(t["question"][i + 1])
-        _, pos, kw = parse_call_string(t["ground_truth"][i + 1][0])
+        _, pos, kw = parse_call_string(t["ground_truth"][i + 1][-1])  # the action (after any prerequisite)
         vals = [x for v in list(pos) + list(kw.values()) for x in (v if isinstance(v, list) else [v])]
         supplied = [v for v in vals if (str(v) in follow)]
         assert supplied, (t["id"], follow)
@@ -491,7 +508,9 @@ def test_no_inline_coin_flips_in_family_modules():
     """A 50% coin written as `rng.randint(0, 1)` (or getrandbits) shapes the distribution as much as a literal
     probability does; it must come from PARAMS too."""
     here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gen", "families")
-    pats = [r"rng\.randint\(\s*0\s*,\s*1\s*\)", r"rng\.getrandbits\("]
+    pats = [r"rng\.randint\(\s*0\s*,\s*1\s*\)", r"rng\.getrandbits\(", r"rng\.randrange\(\s*2\s*\)",
+            r"rng\.choice\(\s*[\[(]\s*(True|False)\s*,\s*(True|False)", r"rng\.random\(\)\s*[<>]=?\s*[0-9.]",
+            r"[0-9.]\s*[<>]=?\s*rng\.random\(\)"]
     for fn in sorted(os.listdir(here)):
         if fn.endswith(".py"):
             with open(os.path.join(here, fn), encoding="utf-8") as f:

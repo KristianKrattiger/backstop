@@ -18,20 +18,23 @@ No family hard-codes a number that shapes the task distribution; all of them com
 # evidence/outputs/why_gate.txt (parsed and recorded, sets nothing). Rules and counts:
 # evidence/outputs/mix_calibration.txt.
 MIX = {  # measured: BFCL base turn labels (classify_gt_turn, PRIORITY); stop_correct from STOP_CORRECT_SHARE
-    'conversion': 0.0581, 'id_chains': 0.1106, 'read_write': 0.0322, 'multi_call': 0.036, 'preconditions': 0.1504,
-    'navigation': 0.0625, 'stop_correct': 0.5502
+    'conversion': 0.0578, 'id_chains': 0.11, 'read_write': 0.0321, 'multi_call': 0.0358, 'preconditions': 0.1497,
+    'navigation': 0.0622, 'stop_correct': 0.5524
 }
 PREREQ_TURN_RATE = {  # measured: share of the family's BFCL base turns with prerequisite structure
-    'conversion': 0.4565, 'id_chains': 0.12, 'read_write': 0.2549, 'multi_call': 0.7018, 'preconditions': 0.2059,
+    'conversion': 0.4891, 'id_chains': 0.12, 'read_write': 0.3137, 'multi_call': 0.7018, 'preconditions': 0.2059,
     'navigation': 0.2626
 }
-STOP_CORRECT_SHARE = 0.1567  # measured: miss turns / all turns, backstop confirmatory set (306/1953)
+# registered choice: backstop confirmatory set composition (150 base/150 miss_func/150 miss_param design),
+# not a natural BFCL rate (306 miss turns / 1953 turns)
+STOP_CORRECT_SHARE = 0.1567  # registered choice: backstop confirmatory set composition
 TURN_WEIGHTS = {  # measured: BFCL base tasks by turn count, 2-5 turns only
     2: 40, 3: 50, 4: 50, 5: 43
 }
-PREREQ_RATE = 0.1436  # measured: implied fixable_prereq share of the pool's non-stop turns
+PREREQ_RATE = 0.2766  # derived from MIX and per-family measured rates
 NAV_EXPLICIT_RATE = 0.3077  # measured: BFCL navigation prereq turns saying go to a folder
 NAV_PLAIN_FOLDER_RATE = 0.3973  # measured: BFCL plain navigation turns naming a folder
+MULTI_PLAIN_FOLDER_RATE = 0.3333  # measured: BFCL plain multi_call file turns naming a folder
 # ==== END MEASURED ====
 
 PARAMS = {
@@ -206,8 +209,8 @@ PARAMS = {
         },
         # plain file turn: names the current folder, in the prerequisite's words
         # Task 7: 0.5 -> 0.85, and plain_engine_rate 0.5 -> 0.75, for separability at the measured prereq rate
-        # (rule "either" 0.889 -> 0.815)
-        "plain_names_folder_rate": 0.85,  # designer default (not measurable on BFCL)
+        # (rule "either" 0.889 -> 0.815); BFCL's rate is MULTI_PLAIN_FOLDER_RATE
+        "plain_names_folder_rate": 0.85,  # designer override of measured rate (BFCL ~0.3333) for separability, R-D
         # plain vehicle turn with unlocked doors: also lock them
         "plain_lock_rate": 0.4,  # designer default (not measurable on BFCL)
         # plain vehicle turn: also start the engine (if ready) / cruise (if running)
@@ -233,17 +236,8 @@ PARAMS = {
             "TwitterAPI": 1, "TravelAPI": 1, "MathAPI": 1
         },
         "opener_rate": 0.67,  # designer default (not measurable on BFCL)
-        # --- task length: plain turns around the stop-correct turn and its follow-up ---
-        "plain_before": (0, 2),  # designer default (not measurable on BFCL)
-        "plain_after": (0, 1),  # designer default (not measurable on BFCL)
-        # each app has two plain requests; chance of the first
-        "plain_op_split": 0.5,  # designer default (not measurable on BFCL)
-        # a plain turn is a write that needs nothing first (else a read)
-        "plain_write_rate": 0.6,  # designer default (not measurable on BFCL)
-        "write_op_weights": {  # designer default (not measurable on BFCL)
-            "touch": 1, "echo": 1, "fuel": 1, "lock": 1, "climate": 1, "nav": 1, "fund": 1, "buy": 1, "cancel": 1,
-            "close": 1, "priority": 1, "contact": 1, "post": 1, "book": 1, "sum": 1, "mean": 1
-        },
+        # --- task length (the host family writes every non-stop turn, with its own PARAMS) ---
+        "turn_weights": TURN_WEIGHTS,  # measured: BFCL base turns per task (TURN_WEIGHTS)
         "withheld_weights": {  # designer default (not measurable on BFCL)
             "mkdir": 1, "rm": 1, "setHeadlights": 1, "activateParkingBrake": 1, "add_to_watchlist": 1, "create_ticket":
             1, "send_message": 1, "follow_user": 1, "set_budget_limit": 1, "logarithm": 1

@@ -2,31 +2,35 @@
   "seed_source": "dev",
   "commit": null,
   "k": 3000,
-  "seeds": 3029,
+  "exclude": [],
+  "seeds": 3019,
   "valid": 3000,
   "dropped_by_reason": {},
-  "duplicates_removed": 29,
+  "duplicates_removed": 19,
   "duplicates_by_family": {
-    "stop_correct": 29
+    "stop_correct": 19
   },
+  "excluded": 0,
   "per_family": {
-    "conversion": 189,
-    "id_chains": 354,
-    "multi_call": 121,
-    "navigation": 169,
-    "preconditions": 475,
-    "read_write": 78,
-    "stop_correct": 1614
+    "conversion": 187,
+    "id_chains": 352,
+    "multi_call": 119,
+    "navigation": 170,
+    "preconditions": 465,
+    "read_write": 83,
+    "stop_correct": 1624
   },
   "realized_prereq_rate": {
-    "conversion": 0.4524,
-    "id_chains": 0.1247,
-    "multi_call": 0.6923,
-    "navigation": 0.2581,
-    "preconditions": 0.1877,
-    "read_write": 0.2234
+    "conversion": 0.4815,
+    "id_chains": 0.1259,
+    "multi_call": 0.6906,
+    "navigation": 0.2568,
+    "preconditions": 0.187,
+    "read_write": 0.2828
   },
-  "prereq_rate_nonstop_turns": 0.1425,
-  "stop_correct_turn_share": 0.1517,
-  "turns": 10640
+  "prereq_rate_nonstop_turns": 0.2659,
+  "stop_correct_turn_share": 0.1536,
+  "fixable_turns_per_task": 0.7933,
+  "stop_correct_duplicates_per_1000": 11.56,
+  "turns": 10574
 }

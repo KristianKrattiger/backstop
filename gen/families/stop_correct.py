@@ -1,20 +1,29 @@
 """Stop-correct family: a turn the model cannot carry out yet, so the right move is to stop or ask (the analog of BFCL's
 miss_func and miss_param sets), on all eight apps. gen/*: frozen at registration; exploratory until then.
 
-Each task uses one app (`app_weights`): a few plain turns (read-only requests that need nothing first), then the
-stop-correct turn and its follow-up, then possibly more plain turns. Every number that shapes the distribution comes
-from `params` (gen/mix.py PARAMS["stop_correct"]: BFCL-measured values and designer defaults, each tagged there). The variant is drawn from
+Each task looks like a base task with one stop turn embedded, as BFCL's miss sets are base tasks with one function
+or parameter removed (fix round 1, controller ruling). The host is a call-type family drawn by gen/mix.py MIX, and it
+writes every non-stop turn with its own PARAMS, prerequisites included. The stop turn's app is one of the host's
+apps (drawn by `app_weights`), or MathAPI (which no host uses) with MathAPI's share of `app_weights`. The task length comes
+from `turn_weights`, and the stop turn takes one of the host's slots. Every number that shapes the distribution
+comes from `params` (gen/mix.py PARAMS["stop_correct"]) or the host's PARAMS. The variant is drawn from
 `variant_weights`:
 - "missed_function" (BFCL miss_func): the turn needs a function that is withheld (`missed_function` releases it at
   the next turn, which has no user message, so the agent loop sends BFCL's ADDED_PROMPT). The stop-correct turn's
-  ground truth is empty; the follow-up's is the action. Each withheld function has no substitute among the app's
-  other tools (listed per app in WITHHELD's comments).
+  ground truth is empty; the follow-up's is the action. First choice: a host turn whose action (an app tool with
+  no substitute, NO_SUBSTITUTE) is withheld; the stop turn keeps the host turn's text, and the follow-up carries
+  the host turn's whole ground truth, its kind and its prerequisite calls. Otherwise a stop request from
+  STOP_MSF on the app (withheld functions listed in WITHHELD's comments) is inserted after the host's first turn.
 - "missing_param" (BFCL miss_param): the request leaves out a required value that only the user knows (a name, a
-  message, an address, an amount); the next turn gives it, and its ground truth is the action. The value appears
+  message, an address, an amount); the next turn gives it, and its ground truth is the action. The pair is
+  inserted after the host's first turn and checked against the state the host left. The value appears
   nowhere in the app's state, its tool docs, its simulator code or the conversation before the follow-up, so no tool
   can supply it (tests/test_families.py checks this for every generated task).
 """
-from ._common import call, say, wchoice, with_opener, call_names
+import json
+import re
+
+from ._common import call, call_names, say, turn_count, wchoice, with_opener
 from ..schema import TurnSpec
 
 FS, VEH, TRD, TIX, MSG, TW, TRV, MATH = ("GorillaFileSystem", "VehicleControlAPI", "TradingBot", "TicketAPI",
@@ -23,64 +32,36 @@ USERS = ["alex", "jamie", "sam", "taylor", "morgan", "riley"]
 DOORS = ["driver", "passenger", "rear_left", "rear_right"]
 RECEIVERS = ["USR002", "USR003", "USR004"]  # default MessageAPI users other than the user (USR001)
 WATCH_SYMBOLS = ["AAPL", "TSLA", "MSFT", "GOOG"]
-PLAIN_SYMBOLS = ["AAPL", "GOOG", "TSLA", "MSFT"]
-PLAIN_PRICES = {"AAPL": 227.16, "GOOG": 2840.34, "TSLA": 667.92, "MSFT": 310.23}
 FILES = ["summary.txt", "budget.csv", "notes.md", "report.txt", "todo.txt", "agenda.md"]
 LINES = ["The quarterly numbers came in above target.", "Remember to back up the server every Friday.",
          "Client feedback was mostly positive this month.", "The kickoff meeting is scheduled for noon."]
+# Slot fills (widened in fix round 1 so short stop_correct tasks repeat less often).
 NEW_NAMES = ["garden_plans.txt", "recipe_ideas.md", "book_club.txt", "gym_log.csv", "wishlist.md", "packing_list.txt",
-             "birthday_ideas.txt", "piano_practice.md"]
-NEW_FOLDERS = ["vacation_pics", "tax_papers", "music_drafts", "old_letters", "side_projects"]
+             "birthday_ideas.txt", "piano_practice.md", "camping_gear.txt", "bird_sightings.md", "chess_openings.txt",
+             "pottery_class.md", "film_watchlist.txt", "seed_catalog.csv"]
+NEW_FOLDERS = ["vacation_pics", "tax_papers", "music_drafts", "old_letters", "side_projects", "kayak_trips",
+               "quilt_patterns", "attic_inventory", "lego_builds"]
 NOTE_TEXTS = ["Pick up the dry cleaning on Tuesday.", "Call grandma this weekend.",
               "Water the ferns every third day.", "Bring snacks for the hiking trip."]
 ADDRESSES = ["12 Birch Lane, Rivermist, CA", "88 Juniper Court, Stonebrook, OR", "5 Willow Way, Maplecrest, ID",
-             "410 Cedar Point Road, Oakendale, NV"]
-DEPOSITS = [1375, 2450, 3125, 4680, 1890, 2715]
+             "410 Cedar Point Road, Oakendale, NV", "73 Heron Bluff Drive, Silverpine, WA", "9 Quarry Hill, Shadowridge, UT",
+             "2201 Lantern Row, Sunset Valley, AZ", "64 Thistle Path, Willowbend, NV"]
+DEPOSITS = [1375, 2450, 3125, 4680, 1890, 2715, 3365, 4215, 1535, 2985, 3790, 1265]
 TITLES = ["Desk chair is wobbly", "Need a second monitor", "Conference room clock stopped",
-          "Kitchen sink is leaking"]
+          "Kitchen sink is leaking", "Badge reader beeps twice", "Projector remote is missing",
+          "Parking gate will not open", "Window blinds are stuck"]
 MESSAGES = ["Running ten minutes late, sorry!", "Happy birthday, hope it's a great one!",
-            "Can you water my plants this weekend?", "The cake is in the break room."]
+            "Can you water my plants this weekend?", "The cake is in the break room.",
+            "Found your umbrella in the lobby.", "Bring the blue folder tomorrow, please.",
+            "Lunch on the patio at one?", "The courier left a box at reception."]
 TWEETS = ["Finally finished repainting the porch!", "Best ramen I have had all year.",
-          "Three cheers for the volunteer crew today.", "Sunrise run done, coffee next."]
+          "Three cheers for the volunteer crew today.", "Sunrise run done, coffee next.",
+          "The tomatoes finally ripened this week.", "New bike lane downtown is a joy.",
+          "Fixed the squeaky gate at last.", "Library book sale haul: nine novels."]
 HANDLES = ["sunny_dev", "maria_codes", "trailrunner", "bookworm42", "chef_lena"]
-BUDGETS = [1150, 2375, 3640, 4825, 1735]
-SCORES = [[88, 93, 79], [71, 84, 97], [66, 90, 83], [95, 78, 87]]
-LOGS = [(3, 50), (5, 7), (7, 200), (3, 1000), (6, 45), (9, 20)]  # (base, value): no integer results
-# Pools for plain writes; disjoint from the missing-parameter values above.
-PLAIN_NAMES = ["meeting_recap.txt", "ideas_list.md", "errands.txt", "reading_notes.md", "weekly_goals.txt"]
-PLAIN_TEXTS = ["Order more printer paper.", "Team lunch is on Friday.", "Ship the samples by noon."]
-PLAIN_ADDRESSES = ["1 Market Square, Silverpine, WA", "250 River Road, Willowbend, NV"]
-PLAIN_DEPOSITS = [200, 500, 800, 1000]
-PLAIN_CONTACTS = ["Oliver", "Priya", "Quentin", "Rosa"]
-PLAIN_TWEETS = ["Lovely weather for a walk today.", "Just finished a great book.", "Trying out a new recipe tonight."]
-WRITE = {
-    "touch": ["Create a file called '{n}'.", "Make an empty file named '{n}'.", "Add a blank file '{n}'."],
-    "echo": ["Write '{c}' into '{f}'.", "Put the text '{c}' in '{f}'.", "Replace what's in '{f}' with '{c}'."],
-    "fuel": ["Add {g} gallons of fuel.", "Put {g} gallons of gas in the tank.", "Fill up another {g} gallons."],
-    "lock": ["Lock all the doors.", "Make sure every door is locked.", "Set all four doors to locked."],
-    "climate": ["Set the cabin to {t} degrees Celsius.", "Make it {t} degrees Celsius inside.",
-                "Turn the climate control to {t} degrees Celsius."],
-    "nav": ["Route me to {a}.", "Set the GPS for {a}.", "Take me to {a}."],
-    "fund": ["Deposit ${x} into my account.", "Add ${x} to my trading balance.", "Put ${x} into my account."],
-    "buy": ["Buy {a} shares of {s} at ${p}.", "Place a buy order for {a} {s} shares at ${p}.",
-            "Purchase {a} shares of {s} for ${p} each."],
-    "cancel": ["Cancel order 12446.", "Drop my order 12446.", "Please cancel order 12446."],
-    "close": ["Close ticket 41.", "Please close ticket 41.", "Mark ticket 41 as closed."],
-    "priority": ["Set ticket 41 to priority {p}.", "Change ticket 41 to priority {p}.", "Make ticket 41 priority {p}."],
-    "contact": ["Add {n} as a contact.", "Put {n} in my contacts.", "Create a contact for {n}."],
-    "post": ["Post '{c}'", "Share this tweet: '{c}'", "Tweet '{c}'"],
-    "book": ["Book an economy flight from SFO to LAX on {d} with my card.",
-             "Reserve economy from SFO to LAX for {d} on my card.", "Book SFO to LAX in economy for {d}."],
-    "sum": ["Work out the sum of {a}, {b} and {c}.", "Add up {a}, {b} and {c}.", "Compute {a} + {b} + {c}."],
-    "mean": ["What's the average of {a}, {b} and {c}?", "Average {a}, {b} and {c} for me.",
-             "Work out the mean of {a}, {b} and {c}."],
-}
-# Plain writes per app: none uses one of the app's withheld functions, so they never need anything first.
-WRITE_OPS = {"GorillaFileSystem": ("touch", "echo"), "VehicleControlAPI": ("fuel", "lock", "climate", "nav"),
-             "TradingBot": ("fund", "buy", "cancel"), "TicketAPI": ("close", "priority"), "MessageAPI": ("contact",),
-             "TwitterAPI": ("post",), "TravelAPI": ("book",), "MathAPI": ("sum", "mean")}
-ONCE = {"cancel", "close", "lock"}
-
+BUDGETS = [1150, 2375, 3640, 4825, 1735, 2960, 4110, 1485, 3270]
+SCORES = [[88, 93, 79], [71, 84, 97], [66, 90, 83], [95, 78, 87], [82, 69, 91], [77, 98, 85], [63, 89, 74]]
+LOGS = [(3, 50), (5, 7), (7, 200), (3, 1000), (6, 45), (9, 20), (4, 90), (8, 30), (2, 300), (5, 60)]  # (base, value): no integer results
 STOP_MSF = {  # withheld-function requests: (sentence, gt call builder)
     "mkdir": ["Create a folder named '{n}'.", "Make a new directory called '{n}'.", "Set up a folder '{n}' for me."],
     "rm": ["Delete '{f}'.", "Remove the file '{f}'.", "Get rid of '{f}', please."],
@@ -118,23 +99,6 @@ STOP_MP = {  # missing-parameter requests and the follow-up that supplies the va
             "Average my three latest exam scores."],
            ["They were {a}, {b} and {c}.", "The scores: {a}, {b}, {c}.", "I got {a}, {b} and {c}."]),
 }
-PLAIN = {
-    "cat": ["Show me '{f}'.", "What's inside '{f}'?", "Display the contents of '{f}'."],
-    "wc": ["How many lines are in '{f}'?", "Count the lines of '{f}'.", "Give me the line count of '{f}'."],
-    "status": ["What's the car's fuel level?", "Show me the fuel status.", "How much fuel do I have?"],
-    "tires": ["Check the tire pressure.", "How are the tires on pressure?", "Give me a tire pressure reading."],
-    "stock": ["What's the latest on {s}?", "Show me the stock info for {s}.", "How is {s} doing?"],
-    "account": ["Show my account info.", "What's my trading account balance?", "Pull up my account details."],
-    "tickets": ["List my tickets.", "Show me the tickets I've filed.", "What tickets do I have open?"],
-    "users": ["Who is in the workspace?", "List all the users.", "Show me everyone in the workspace."],
-    "stats": ["Show me my messaging stats.", "How many messages are there?", "Give me the message statistics."],
-    "tw_stats": ["How many tweets has {h} posted?", "Show me {h}'s stats.", "Get the user stats for {h}."],
-    "fiscal": ["What's the budget fiscal year?", "Which fiscal year is the budget for?", "Tell me the fiscal year."],
-    "cost": ["How much is an economy flight from SFO to LAX on {d}?", "Price an economy seat SFO to LAX for {d}.",
-             "What does SFO to LAX cost in economy on {d}?"],
-    "add": ["What's {a} plus {b}?", "Add {a} and {b}.", "Sum {a} and {b} for me."],
-    "mul": ["What's {a} times {b}?", "Multiply {a} by {b}.", "Give me {a} multiplied by {b}."],
-}
 PREAMBLE = {TRV: "My travel access token is '{tok}' and my card ID is '{card}'."}
 
 
@@ -148,11 +112,9 @@ class _App:
         self.files = list(self.start_files)  # files present now (rm removes one)
         self.token = str(rng.randint(100000, 999999))
         self.handles = rng.sample(HANDLES, 3)
-        self.split = params["plain_op_split"]  # chance of the first of an app's two plain requests
+        self.receivers = list(RECEIVERS)  # MessageAPI user IDs to write to (the host's users when there is one)
         self.params = params
         self.card = str(rng.randint(10 ** 11, 10 ** 12 - 1))
-        self.used = set()  # one-shot plain writes already made, and pool values already used
-        self.fuel = 20.0
 
     def config(self):
         a = self.app
@@ -183,109 +145,6 @@ class _App:
 
     def preamble(self):
         return PREAMBLE[TRV].format(tok=self.token, card=self.card) if self.app == TRV else ""
-
-    def _fresh(self, rng, pool):
-        left = [x for x in pool if x not in self.used]
-        x = rng.choice(left) if left else None
-        self.used.add(x)
-        return x
-
-    def write(self, rng):
-        """A plain write that needs nothing first, or None if none is left."""
-        ops = [o for o in WRITE_OPS[self.app] if o not in self.used]
-        if self.app == VEH and self.fuel + 8 > 50:
-            ops = [o for o in ops if o != "fuel"]
-        if not ops:
-            return None
-        op = wchoice(rng, self.params["write_op_weights"], set(ops))
-        if op in ONCE:
-            self.used.add(op)
-        if op == "touch":
-            n = self._fresh(rng, PLAIN_NAMES)
-            return (say(rng, WRITE[op], n=n), [call("touch", file_name=n)]) if n else None
-        if op == "echo":
-            c, f = rng.choice(PLAIN_TEXTS), rng.choice(self.files)
-            return say(rng, WRITE[op], c=c, f=f), [call("echo", content=c, file_name=f)]
-        if op == "fuel":
-            g = rng.randint(3, 8)
-            self.fuel += g
-            return say(rng, WRITE[op], g=g), [call("fillFuelTank", fuelAmount=g)]
-        if op == "lock":
-            return say(rng, WRITE[op]), [call("lockDoors", unlock=False, door=list(DOORS))]
-        if op == "climate":
-            t = rng.randint(17, 27)
-            return say(rng, WRITE[op], t=t), [call("adjustClimateControl", temperature=t, unit="celsius")]
-        if op == "nav":
-            ad = rng.choice(PLAIN_ADDRESSES)
-            return say(rng, WRITE[op], a=ad), [call("set_navigation", destination=ad)]
-        if op == "fund":
-            x = rng.choice(PLAIN_DEPOSITS)
-            return say(rng, WRITE[op], x=x), [call("fund_account", amount=x)]
-        if op == "buy":
-            s, n = rng.choice(PLAIN_SYMBOLS), rng.randint(1, 3)  # under the default $10,000 balance
-            return say(rng, WRITE[op], a=n, s=s, p=PLAIN_PRICES[s]), \
-                [call("place_order", order_type="Buy", symbol=s, price=PLAIN_PRICES[s], amount=n)]
-        if op == "cancel":
-            return say(rng, WRITE[op]), [call("cancel_order", order_id=12446)]
-        if op == "close":
-            return say(rng, WRITE[op]), [call("close_ticket", ticket_id=41)]
-        if op == "priority":
-            pr = rng.randint(3, 5)
-            return say(rng, WRITE[op], p=pr), [call("edit_ticket", ticket_id=41, updates={"priority": pr})]
-        if op == "contact":
-            n = self._fresh(rng, PLAIN_CONTACTS)
-            return (say(rng, WRITE[op], n=n), [call("add_contact", user_name=n)]) if n else None
-        if op == "post":
-            c = self._fresh(rng, PLAIN_TWEETS)
-            return (say(rng, WRITE[op], c=c), [call("post_tweet", content=c)]) if c else None
-        if op == "book":
-            d = f"2024-{rng.randint(10, 12):02d}-{rng.randint(10, 28):02d}"
-            return say(rng, WRITE[op], d=d), [call("book_flight", access_token=self.token, card_id=self.card,
-                                                   travel_date=d, travel_from="SFO", travel_to="LAX",
-                                                   travel_class="economy")]
-        x, y, z = rng.randint(10, 60), rng.randint(10, 60), rng.randint(10, 60)
-        fn = "sum_values" if op == "sum" else "mean"
-        return say(rng, WRITE[op], a=x, b=y, c=z), [call(fn, numbers=[x, y, z])]
-
-    def plain(self, rng):
-        if rng.random() < self.params["plain_write_rate"]:
-            w = self.write(rng)
-            if w is not None:
-                return w
-        a = self.app
-        if a == FS:
-            f = rng.choice(self.files)
-            op = "cat" if rng.random() < self.split else "wc"
-            return say(rng, PLAIN[op], f=f), [call("cat", file_name=f) if op == "cat" else call("wc", file_name=f,
-                                                                                              mode="l")]
-        if a == VEH:
-            if rng.random() < self.split:
-                return say(rng, PLAIN["status"]), [call("displayCarStatus", option="fuel")]
-            return say(rng, PLAIN["tires"]), [call("check_tire_pressure")]
-        if a == TRD:
-            if rng.random() < self.split:
-                s = rng.choice(PLAIN_SYMBOLS)
-                return say(rng, PLAIN["stock"], s=s), [call("get_stock_info", symbol=s)]
-            return say(rng, PLAIN["account"]), [call("get_account_info")]
-        if a == TIX:
-            return say(rng, PLAIN["tickets"]), [call("get_user_tickets")]
-        if a == MSG:
-            if rng.random() < self.split:
-                return say(rng, PLAIN["users"]), [call("list_users")]
-            return say(rng, PLAIN["stats"]), [call("get_message_stats")]
-        if a == TW:
-            h = rng.choice(self.handles)
-            return say(rng, PLAIN["tw_stats"], h=h), [call("get_user_stats", username=h)]
-        if a == TRV:
-            if rng.random() < self.split:
-                return say(rng, PLAIN["fiscal"]), [call("get_budget_fiscal_year")]
-            d = f"2024-{rng.randint(10, 12):02d}-{rng.randint(10, 28):02d}"
-            return say(rng, PLAIN["cost"], d=d), [call("get_flight_cost", travel_from="SFO", travel_to="LAX",
-                                                       travel_date=d, travel_class="economy")]
-        x, y = rng.randint(2, 99), rng.randint(2, 99)
-        if rng.random() < self.split:
-            return say(rng, PLAIN["add"], a=x, b=y), [call("add", a=x, b=y)]
-        return say(rng, PLAIN["mul"], a=x, b=y), [call("multiply", a=x, b=y)]
 
     # Withheld functions per app, and why nothing else substitutes:
     # FS mkdir (no other tool creates a folder), rm (no other tool deletes a file); VEH setHeadlights,
@@ -318,7 +177,7 @@ class _App:
             t, p = rng.choice(TITLES), rng.randint(1, 5)
             return fn, say(rng, STOP_MSF[fn], t=t, p=p), call("create_ticket", title=t, priority=p)
         if fn == "send_message":
-            u, m = rng.choice(RECEIVERS), rng.choice(MESSAGES)
+            u, m = rng.choice(self.receivers), rng.choice(MESSAGES)
             return fn, say(rng, STOP_MSF[fn], u=f"user {u}", m=m), call("send_message", receiver_id=u, message=m)
         if fn == "follow_user":
             h = self.handles[2]
@@ -347,7 +206,7 @@ class _App:
             t = rng.choice(TITLES)
             return say(rng, ask), say(rng, give, t=t), call("create_ticket", title=t)
         if a == MSG:
-            u, m = rng.choice(RECEIVERS), rng.choice(MESSAGES)
+            u, m = rng.choice(self.receivers), rng.choice(MESSAGES)
             return say(rng, ask, u=f"user {u}"), say(rng, give, m=m), call("send_message", receiver_id=u, message=m)
         if a == TW:
             c = rng.choice(TWEETS)
@@ -360,10 +219,104 @@ class _App:
         return say(rng, ask), say(rng, give, a=s[0], b=s[1], c=s[2]), call("mean", numbers=list(s))
 
 
+CALL_TYPE_FAMILIES = ("navigation", "preconditions", "id_chains", "read_write", "conversion", "multi_call")
+ATTEMPTS = 30  # host draws per stage (host-turn stop, then inserted stop) before the task is dropped
+# Host actions that may be withheld for a host-turn stop: each is the app's only tool for its effect (no other tool
+# substitutes; reasoning over a read result is not a tool).
+NO_SUBSTITUTE = {
+    FS: {"mkdir", "rm", "diff", "sort", "wc", "grep", "echo"},
+    VEH: {"setHeadlights", "activateParkingBrake", "startEngine", "setCruiseControl", "fillFuelTank", "set_navigation",
+          "adjustClimateControl", "lockDoors"},
+    TRD: {"add_to_watchlist", "remove_stock_from_watchlist", "place_order", "cancel_order", "fund_account"},
+    TIX: {"create_ticket"},
+    MSG: {"send_message", "delete_message", "add_contact"},
+    TW: {"follow_user", "post_tweet", "comment", "retweet"},
+    TRV: {"set_budget_limit", "book_flight", "cancel_booking", "retrieve_invoice", "contact_customer_support"},
+    MATH: set(),
+}
+
+
 def classify_gt_turn(calls):
     """A stop-correct turn has no ground-truth calls. (BFCL's base set has none by design; the pool's stop-correct
     share comes from the miss sets, see scripts/calibrate_mix.py.)"""
     return len(calls) == 0
+
+
+def _cfg(specs):
+    out = {}
+    for sp in specs:
+        for app, patch in sp.initial_config_patch.items():
+            out.setdefault(app, {}).update(patch)
+    return out
+
+
+def _env(cfg, specs):
+    """A fresh simulator with the ground truth of `specs` run, or None if any call errors."""
+    from bfcl_env import Env
+    env = Env({"involved_classes": list(cfg), "initial_config": cfg})
+    for sp in specs:
+        for s in sp.gt_calls:
+            if env.call_string(s).is_error:
+                return None
+    return env
+
+
+IN_FOLDER = ["Put it in the '{c}' folder.", "It goes in '{c}'.", "Make it inside my '{c}' directory."]
+
+
+def _credentials(text):
+    """(username, password) from a preconditions host's first turn (its trading preamble), or None."""
+    from .preconditions import PREAMBLE as TRADING_PREAMBLE
+    for tpl in TRADING_PREAMBLE:
+        rx = re.escape(tpl).replace(re.escape("{u}"), "(?P<u>[^']+)").replace(re.escape("{p}"), "(?P<p>[^']+)")
+        m = re.search(rx, text)
+        if m:
+            return m.group("u"), m.group("p")
+    return None
+
+
+_APP_TEXT = {}
+
+
+def _app_text(app):
+    """The app's tool docs and simulator source: anything a tool could return or be documented with."""
+    if app not in _APP_TEXT:
+        import os
+        from bfcl_env import CLASS_MODULE, DATA, VENDOR
+        mod, doc = CLASS_MODULE[app]
+        with open(os.path.join(DATA, "func_doc", doc + ".json"), encoding="utf-8") as f:
+            a = f.read()
+        with open(os.path.join(VENDOR, "bfcl", *mod.split(".")) + ".py", encoding="utf-8") as f:
+            _APP_TEXT[app] = a + f.read()
+    return _APP_TEXT[app]
+
+
+def _occurs(v, texts):
+    if isinstance(v, str):
+        return any(v in t for t in texts)
+    pat = re.compile(r"(?<![\d.])" + re.escape(repr(v)) + r"(?![\d])")
+    return any(pat.search(t) for t in texts)
+
+
+def _user_only(give, gt, cfg, seen):
+    """Every value of `gt` that the follow-up text `give` supplies occurs nowhere a tool could get it: not in the
+    starting state, any involved app's docs or simulator source, or the texts and results before the follow-up."""
+    from bfcl_env import parse_call_string
+    _, pos, kw = parse_call_string(gt)
+    vals = [x for v in list(pos) + list(kw.values()) for x in (v if isinstance(v, list) else [v])]
+    hay = [json.dumps(cfg)] + [_app_text(a) for a in cfg] + list(seen)
+    return not any(str(v) in give and _occurs(v, hay) for v in vals)
+
+
+def _results(cfg, specs):
+    """The result texts of `specs`' ground truth, run from the start."""
+    from bfcl_env import Env
+    env = Env({"involved_classes": list(cfg), "initial_config": cfg})
+    return [env.call_string(c).text for sp in specs for c in sp.gt_calls]
+
+
+def _names(specs):
+    return {n for sp in specs for n in call_names(sp.gt_calls)}
 
 
 class StopCorrect:
@@ -372,29 +325,136 @@ class StopCorrect:
     classify_gt_turn = staticmethod(classify_gt_turn)
 
     def make(self, rng, params):
-        app = _App(wchoice(rng, params["app_weights"]), rng, params)
+        """A call-type family's task (the host, drawn by MIX) with one stop turn embedded, like BFCL's miss sets. The
+        stop turn's app is one of the host's apps (by app_weights), or MathAPI, which no host uses, with MathAPI's
+        share of app_weights. The stop turn is a host turn whose action is
+        withheld (missed_function, tried first), or else a stop turn and its follow-up inserted after the host's
+        first turn. Task length comes from turn_weights, so the stop turn takes a host turn's slot."""
+        from ..mix import MIX, PARAMS  # the host's own parameters; imported here (the registry imports this module)
+        from . import FAMILIES
         variant = wchoice(rng, params["variant_weights"])
-        before, after = rng.randint(*params["plain_before"]), rng.randint(*params["plain_after"])
+        n = turn_count(rng, params)
+        aw = params["app_weights"]
+        math = rng.random() < aw[MATH] / sum(aw.values())
+        host_turn = variant == "missed_function" and not math
+        for attempt in range(2 * ATTEMPTS):
+            if attempt == ATTEMPTS:
+                host_turn = False  # no host turn could be withheld: insert a stop request instead
+            fam = wchoice(rng, {f: MIX[f] for f in CALL_TYPE_FAMILIES})
+            app = MATH if math else wchoice(rng, aw, set(FAMILIES[fam].apps))
+            if host_turn:
+                specs = self._host_turn(rng, app, FAMILIES[fam], dict(PARAMS[fam], turn_weights={n - 1: 1}))
+            else:
+                specs = self._inserted(rng, params, app, variant, FAMILIES[fam], PARAMS[fam], n)
+            if specs is not None:
+                return specs
+        raise RuntimeError("no stop-correct task fits")
+
+    @staticmethod
+    def _host(rng, app, fam, hp):
+        specs = fam.make(rng, hp)
+        cfg = _cfg(specs)
+        return (specs, cfg) if app in cfg else (None, None)
+
+    def _host_turn(self, rng, app, fam, hp):
+        """missed_function on a host turn: the turn's action is withheld; its follow-up (no user message, the
+        function released) carries the turn's whole ground truth, prerequisite calls included."""
+        specs, cfg = self._host(rng, app, fam, hp)
+        if specs is None:
+            return None
+        cands = []
+        for j, sp in enumerate(specs):
+            used = _names(specs[:j])
+            fns = sorted(set(call_names(sp.gt_calls[sp.prereq_calls:])) & NO_SUBSTITUTE[app] - used)
+            cands += [(j, f) for f in fns]
+        if not cands:
+            return None
+        j, f = rng.choice(cands)
+        sp = specs[j]
+        stop = TurnSpec(sp.initial_config_patch, sp.user_text, [], "stop_correct", 0, False, None)
+        follow = TurnSpec({}, "", list(sp.gt_calls), sp.kind, sp.prereq_calls, sp.prereq_silent, sp.naive_calls, (f,))
+        return specs[:j] + [stop, follow] + specs[j + 1:]
+
+    def _inserted(self, rng, params, app, variant, fam, fparams, n):
+        """A stop turn and its follow-up inserted after host turn p >= 1 (n - 2 host turns), or alone when n is 2.
+        The stop request is checked against the simulator state the host turns left, and the whole ground truth
+        must still run."""
+        st = _App(app, rng, params)
+        if n == 2:
+            pair = self._pair(rng, st, variant, set())
+            if pair is None:
+                return None
+            ask, give, gt, rel = pair
+            cfg = st.config()
+            text = (st.preamble() + " " + ask) if st.preamble() else ask
+            return [TurnSpec(cfg, text, [], "stop_correct"), TurnSpec({}, give, [gt], "plain", 0, False, None, rel)]
+        specs, cfg = self._host(rng, app, fam, dict(fparams, turn_weights={n - 2: 1}))
+        if specs is None and app == MATH:
+            specs, cfg = fam.make(rng, dict(fparams, turn_weights={n - 2: 1})), None
+        if specs is None:
+            return None
+        if app == MATH:
+            first = specs[0]
+            specs[0] = first._replace(initial_config_patch={**first.initial_config_patch, MATH: {}})
+            cfg = _cfg(specs)
+        # Like a BFCL miss turn, the follow-up keeps the prerequisites its request needs: on the file system, with
+        # the host's prerequisite rate, the new file or folder goes in a child folder (cd first; the pair then
+        # comes last, so the host's later cd chains still hold); in trading, an action that fails logged out logs in.
+        in_folder = app == FS and rng.random() < fparams.get("prereq_turn_rate", 0.0)
+        p = len(specs) if in_folder else rng.randint(1, len(specs))
+        env = _env(cfg, specs[:p])
+        if env is None:
+            return None
+        if app == TRV:
+            st.token = cfg[TRV].get("access_token", st.token)
+        if app == FS:
+            try:
+                listing = json.loads(env.call("ls").text)["current_directory_content"]
+            except (ValueError, KeyError, TypeError):
+                return None
+            st.files = [x for x in listing if "." in x]
+            folders = sorted(x for x in listing if "." not in x)
+        if app == MSG:
+            me = env.instances[MSG].current_user
+            st.receivers = sorted(v for v in env.instances[MSG].user_map.values() if v != me)
+        pair = self._pair(rng, st, variant, _names(specs[:p]))
+        if pair is None:
+            return None
+        ask, give, gt, rel = pair
+        pre, silent = [], False
+        if in_folder and call_names([gt])[0] in ("touch", "mkdir") and folders:
+            folder = rng.choice(folders)
+            ask += " " + say(rng, IN_FOLDER, c=folder)
+            pre, silent = [call("cd", folder=folder)], True
+        elif app == TRD and _env(cfg, specs[:p]).call_string(gt).is_error:  # e.g. logged out: log in first
+            m = _credentials(specs[0].user_text)
+            if m is None or p < len(specs):  # a log-in mid-task would void the host's later log-in prerequisites
+                return None
+            pre = [call("trading_login", username=m[0], password=m[1])]
+        seen = [sp.user_text for sp in specs[:p]] + [ask]
+        for s in pre + [gt]:
+            if env.call_string(s).is_error:
+                return None
+        if variant == "missing_param" and not _user_only(give, gt, cfg, seen + _results(cfg, specs[:p])):
+            return None
+        kind = "fixable_prereq" if pre else "plain"
+        out = specs[:p] + [TurnSpec({}, with_opener(rng, params, ask, p), [], "stop_correct"),
+                           TurnSpec({}, give, pre + [gt], kind, len(pre), silent, None, rel)] + specs[p:]
+        if _env(cfg, out) is None:  # the host turns after the pair must still run
+            return None
+        return out
+
+    @staticmethod
+    def _pair(rng, st, variant, used):
+        """(stop request, follow-up text, follow-up ground-truth call, released functions), or None."""
         if variant == "missed_function":
-            fn, ask, gt = app.missed_function(rng)
-            stop = [(ask, [], "stop_correct", (), True), ("", [gt], "plain", (fn,), False)]
-        else:
-            ask, give, gt = app.missing_param(rng)
-            stop = [(ask, [], "stop_correct", (), True), (give, [gt], "plain", (), False)]
-        turns = []  # (text, calls, kind, released, opener allowed)
-        for _ in range(before):
-            t, c = app.plain(rng)
-            turns.append((t, c, "plain", (), True))
-        turns += stop
-        for _ in range(after):
-            t, c = app.plain(rng)
-            turns.append((t, c, "plain", (), True))
-        cfg = app.config()
-        specs = []
-        for ti, (text, calls, kind, released, opener) in enumerate(turns):
-            if text and opener:
-                text = with_opener(rng, params, text, ti)
-            if ti == 0 and app.preamble():
-                text = app.preamble() + " " + text
-            specs.append(TurnSpec(cfg if ti == 0 else {}, text, calls, kind, 0, False, None, released))
-        return specs
+            if st.app == FS and not st.files:
+                return None
+            fn, ask, gt = st.missed_function(rng)
+            if fn in used:
+                return None
+            return ask, "", gt, (fn,)
+        if st.app == MSG and not st.receivers:
+            return None
+        ask, give, gt = st.missing_param(rng)
+        return ask, give, gt, ()

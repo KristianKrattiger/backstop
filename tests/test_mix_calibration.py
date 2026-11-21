@@ -123,7 +123,9 @@ def test_every_mix_value_is_tagged_measured_or_designer_default():
         top = re.match(r"^[A-Z_]+ = ", line) and not line.startswith("PARAMS")
         param = re.match(r"^ {8}\"\w+\": ", line)
         if top or param:
-            assert "# measured:" in line or "# designer default" in line, (n, line)
+            assert any(tag in line for tag in ("# measured:", "# designer default (not measurable on BFCL)",
+                                               "# registered choice:", "# derived from",
+                                               "# designer override of measured rate")), (n, line)
             checked += 1
     assert checked >= 100
 
@@ -138,8 +140,67 @@ def test_calibration_report_states_the_deviation_and_priority():
 
 @pytest.mark.slow
 def test_calibration_reproduces_the_committed_values():
-    m = calibrate_mix.measure()
-    assert m["MIX"] == pytest.approx(mix.MIX, abs=1e-4)
-    assert m["PREREQ_TURN_RATE"] == pytest.approx(mix.PREREQ_TURN_RATE, abs=1e-4)
-    assert m["STOP_CORRECT_SHARE"] == pytest.approx(mix.STOP_CORRECT_SHARE, abs=1e-4)
-    assert m["TURN_WEIGHTS"] == mix.TURN_WEIGHTS
+    """--check: every measured or derived value in gen/mix.py is recomputed and must match."""
+    assert set(calibrate_mix.CHECKED) >= {"MIX", "PREREQ_TURN_RATE", "STOP_CORRECT_SHARE", "TURN_WEIGHTS",
+                                          "PREREQ_RATE", "NAV_EXPLICIT_RATE", "NAV_PLAIN_FOLDER_RATE",
+                                          "MULTI_PLAIN_FOLDER_RATE"}
+    assert calibrate_mix.check(calibrate_mix.measure()) == []
+
+
+def test_tags_for_registered_derived_and_override_values():
+    with open(os.path.join(ROOT, "gen", "mix.py"), encoding="utf-8") as f:
+        src = f.read()
+    line = next(l for l in src.splitlines() if l.startswith("STOP_CORRECT_SHARE = "))
+    assert "# registered choice: backstop confirmatory set composition" in line
+    assert "# derived from MIX and per-family measured rates" in next(
+        l for l in src.splitlines() if l.startswith("PREREQ_RATE = "))
+    over = next(l for l in src.splitlines() if '"plain_names_folder_rate": 0.85' in l)
+    assert f"# designer override of measured rate (BFCL ~{mix.MULTI_PLAIN_FOLDER_RATE})" in over
+    assert mix.PREREQ_RATE == pytest.approx(sum(mix.MIX[f] * r for f, r in mix.PREREQ_TURN_RATE.items())
+                                            / sum(mix.MIX[f] for f in mix.PREREQ_TURN_RATE), abs=1e-4)
+
+
+def test_calibration_report_discloses_structure_types_and_rejected_wording():
+    with open(os.path.join(ROOT, "evidence", "outputs", "mix_calibration.txt"), encoding="utf-8") as f:
+        txt = f.read()
+    assert "STRUCTURE TYPE BEHIND EACH FAMILY'S RATE" in txt and "cannot be verified" in txt
+    assert "TRIED AND NOT ADOPTED" in txt and "MULTI_PLAIN_FOLDER_RATE" in txt and "Registered choice" in txt
+
+
+# --- fix round 1: value dependencies with rounding and embedded text ------------------------------------------
+
+def test_value_dependency_rounded_number():
+    got = calibrate_mix.value_dependency(["fillFuelTank(fuelAmount=7.93)"], ['{"gallon": 7.925160000000001}'],
+                                         ["Convert 30 liters and add that much fuel."])
+    assert got
+
+
+def test_value_dependency_int_equals_float():
+    assert calibrate_mix.value_dependency(["set_budget_limit(access_token='t', budget_limit=2940)"],
+                                          ['{"exchanged_value": 2940.0}'], ["Convert 420 USD to RMB."])
+
+
+def test_value_dependency_read_text_embedded_in_a_written_string():
+    out = ['{"diff_lines": "- Introduction to History. Ancient civilizations.\n+ Advanced History. Modern world."}']
+    calls = ["post_tweet(content='- Introduction to History. Ancient civilizations.+ Advanced History. Modern world.')"]
+    assert calibrate_mix.value_dependency(calls, out, ["Tweet the differences between the files."])
+
+
+def test_value_dependency_number_inside_a_string():
+    out = ['{"price": 457.23, "percent_change": 0.12}']
+    calls = ["post_tweet(content='Omega is at $457.23 per share!')"]
+    assert calibrate_mix.value_dependency(calls, out, ["Tweet about the stock price."])
+
+
+def test_value_dependency_ignores_values_the_model_already_saw():
+    assert not calibrate_mix.value_dependency(["fillFuelTank(fuelAmount=7.93)"], ['{"gallon": 7.925}'],
+                                              ["Add 7.93 gallons."])
+    out = ['{"price": 457.23}']
+    assert not calibrate_mix.value_dependency(["post_tweet(content='at $457.23!')"], out, ["It is at 457.23 now."])
+
+
+def test_bfcl_rounded_conversion_turn_has_value_structure():
+    import bfcl_env
+    t = next(t for t in bfcl_env.load_tasks() if t["id"] == "multi_turn_base_83")
+    st = calibrate_mix.prereq_structure(t, 0)
+    assert st["value"] and st["pairs"]["value"] == ("liter_to_gallon", "fillFuelTank")
