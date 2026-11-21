@@ -111,3 +111,50 @@ def test_failed_model_call_is_not_written(tmp_path):
         run_smoke(load_tasks(POOL, 1), ARMS, "qwen2.5:7b", 1, out, chat=failing_chat, log=lambda m: None,
                   retries=1)
     assert not any(os.path.exists(os.path.join(out, f"qwen2.5-7b_{a}.jsonl")) and read(out, a) for a in ARMS)
+
+
+# ---- review fixes: truncated last line, seed mismatch, attempts ---------------------------------------------------
+
+def _run(ts, out, **kw):
+    kw.setdefault("log", lambda m: None)
+    return run_smoke(ts, ARMS, "qwen2.5:7b", 1, out, chat=fake_chat, **kw)
+
+
+@pytest.mark.parametrize("tail", [b'{"id": "gen_1", "arm": "N0", "tur', b'{"id": "gen_1", "arm": "N0", "seed": 1}'])
+def test_resume_trims_a_truncated_last_line(tmp_path, tail):
+    """A partial JSON line, or a complete one without its newline, is trimmed (and that run redone); the rest stay."""
+    out, ts = str(tmp_path), load_tasks(POOL, 2)
+    _run(ts, out)
+    path = os.path.join(out, "qwen2.5-7b_N0.jsonl")
+    with open(path, "rb") as f:
+        good = f.read().splitlines(keepends=True)
+    with open(path, "wb") as f:  # task 1 kept, task 2 replaced by a truncated line
+        f.write(good[0] + tail)
+    msgs = []
+    _run(ts, out, resume=True, log=msgs.append)
+    recs = read(out, "N0")
+    assert [r["id"] for r in recs] == [ts[0]["id"], ts[1]["id"]]
+    assert open(path, "rb").read().endswith(b"\n")
+    assert any("removed" in m and "N0" in m for m in msgs)
+    assert len(set(all_keys(out))) == len(all_keys(out)) == 8
+
+
+def test_resume_with_a_complete_file_removes_nothing(tmp_path):
+    out, ts = str(tmp_path), load_tasks(POOL, 1)
+    _run(ts, out)
+    msgs = []
+    assert _run(ts, out, resume=True, log=msgs.append) == 0
+    assert not any("removed" in m for m in msgs)
+
+
+def test_resume_refuses_a_different_seed(tmp_path):
+    out, ts = str(tmp_path), load_tasks(POOL, 1)
+    _run(ts, out)
+    with pytest.raises(ValueError, match="seed"):
+        run_smoke(ts, ARMS, "qwen2.5:7b", 2, out, chat=fake_chat, resume=True, log=lambda m: None)
+    assert len(all_keys(out)) == 4
+
+
+def test_attempts_recorded(tmp_path):
+    _run(load_tasks(POOL, 1), str(tmp_path))
+    assert all(read(str(tmp_path), a)[0]["attempts"] == 1 for a in ARMS)

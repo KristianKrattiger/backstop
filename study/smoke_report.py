@@ -10,7 +10,11 @@ Definitions
   trigger turn      trigger_at_first_stop: an unresolved tool error at the turn's first stop
   clean trigger     trigger turn, checked, not stop-correct, every earlier checked turn of the task passed
                     (backstop evidence/scripts/why_gate.py `classed_turns`, class B)
-  recovery          among clean trigger turns with >= 1 error refusal, the share that pass
+  recovery r        why_gate `rr`, the registered H1 measure: among class-B turns (clean trigger turns) with >= 1 error
+                    refusal, the share that pass
+  H3 rate           backstop study/analyze.py `trigger_turns(record, "clean_history")` and `recovery_test` (secondary):
+                    numerator = checked turns that pass, denominator = EVERY clean-history trigger turn, including
+                    stop-correct and unchecked ones; no refusal condition, so it is defined for N0 too
   D fire rate       share of D-arm error refusals whose hint came from D (d_fired)
   D precision       share of fired D hints naming >= 1 remaining ground-truth name, remaining = loop_p.remaining_names
                     (the turn's ground truth, the calls made before the refusal)
@@ -21,6 +25,7 @@ import json
 import os
 import statistics
 import sys
+import warnings
 from collections import defaultdict
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -34,7 +39,7 @@ from loop_p import remaining_names  # noqa: E402
 ARMS = ("N0", "N2", "D", "H")
 BAND = (0.10, 0.70)
 TARGET_GAIN = 0.08
-BACKSTOP_SKIPPED_RANGE = "38-44%"
+BACKSTOP_SKIPPED_RANGE = "37-45%"   # backstop why_gate M5, refused B turns in N1/N2 (qwen 42.7/45.4, llama 37.4/38.4)
 HEADER = "exploratory (smoke on generator-dev)"
 
 
@@ -106,6 +111,20 @@ def recovery(recs):
             "pass_all": sum(1 for t in turns if t["pass"])}
 
 
+def h3_rate(recs):
+    """backstop analyze.py H3 rate (secondary): over every clean-history trigger turn (stop-correct and unchecked
+    included), the share that is checked and passes. Same clean-history rule as `trigger_turns(..., "clean_history")`."""
+    n = k = 0
+    for r in recs:
+        clean = True
+        for t in r["turns"]:
+            if t["trigger_at_first_stop"] is True and clean:
+                n += 1
+                k += bool(t["checked"] and t["pass"])
+            clean = clean and (t["pass"] or not t["checked"])
+    return {"trigger": n, "pass": k, "rate": _ratio(k, n)}
+
+
 def d_stats(recs, tasks):
     """D fire rate and precision over D-arm error refusals; `tasks` maps id -> task (ground truth)."""
     refusals = fired = hits = 0
@@ -153,6 +172,19 @@ def skipped_prereq_share(n0, tasks, clean_only=True):
             failing += 1
             skipped += backstop_error_class(t, task) == SKIPPED_BACKSTOP
     return {"failing_trigger": failing, "skipped": skipped, "share": _ratio(skipped, failing)}
+
+
+def skipped_prereq_share_refused(recs, tasks):
+    """Backstop's population (why_gate M5): refused class-B turns, passing and failing together, and those whose error
+    is a skipped prerequisite by `backstop_error_class`. Like-for-like with backstop's 37-45% (N1/N2)."""
+    refused = skipped = 0
+    for r in recs:
+        task = tasks[r["id"]]
+        for t in clean_trigger_turns(r):
+            if t["error_refusals"] >= 1:
+                refused += 1
+                skipped += backstop_error_class(t, task) == SKIPPED_BACKSTOP
+    return {"refused": refused, "skipped": skipped, "share": _ratio(skipped, refused)}
 
 
 def timing(recs):
@@ -269,19 +301,26 @@ def build_report(records, tasks, model=None):
             s = trigger_share(A[a])
             P(f"  {a}: {frac(s['trigger'], s['fixable'])}" + ("   <- reference arm" if a == "N0" else ""))
 
-    P("\n3. RECOVERY ON CLEAN-HISTORY TRIGGER TURNS (trigger at first stop, every earlier checked turn passed; "
-      "recovered = pass after >= 1 error refusal)")
+    P("\n3. RECOVERY r (why_gate rr; registered H1 measure): class-B turns = clean-history trigger turns "
+      "(trigger at first stop, every earlier checked turn passed, checked, not stop-correct); recovered = pass, "
+      "among those with >= 1 error refusal")
     for a in ARMS:
         if a not in A:
             continue
         r = recovery(A[a])
         if a == "N0":
-            P(f"  N0: no refusals by design; clean trigger turns {r['trigger']}, pass on their own "
-              f"{frac(r['pass_all'], r['trigger'])}")
+            P(f"  N0: recovery r (why_gate rr; registered H1 measure): n/a, no refusals by design; "
+              f"class-B turns {r['trigger']}, pass on their own {frac(r['pass_all'], r['trigger'])}")
         else:
-            P(f"  {a}: clean trigger turns {r['trigger']}, refused {r['refused']}, recovered "
-              f"{frac(r['recovered'], r['refused'])}; pass on all clean trigger turns "
-              f"{frac(r['pass_all'], r['trigger'])}")
+            P(f"  {a}: recovery r (why_gate rr; registered H1 measure) = {frac(r['recovered'], r['refused'])} "
+              f"[class-B turns {r['trigger']}, refused {r['refused']}; pass on all class-B turns "
+              f"{frac(r['pass_all'], r['trigger'])}]")
+    P("  analyze.py H3 rate (secondary): checked-and-pass over EVERY clean-history trigger turn, stop-correct and "
+      "unchecked turns included in the denominator; no refusal condition")
+    for a in ARMS:
+        if a in A:
+            h = h3_rate(A[a])
+            P(f"  {a}: analyze.py H3 rate (secondary) = {frac(h['pass'], h['trigger'])}")
 
     P("\n4. D: FIRE RATE AND PRECISION (ground truth used after the run only)")
     if "D" in A:
@@ -325,11 +364,19 @@ def build_report(records, tasks, model=None):
           f"{sum(means.values()) / 60:.2f} min per task over all arms):")
         P("    " + "; ".join(f"n={k}: {projected_gpu_hours(means, k):.1f} h" for k in sorted({n, 40, 100, 200, 500})))
 
-    P("\n8. R-A DOWNSTREAM CHECK: FAILING TRIGGER TURNS IN N0 THAT ARE SKIPPED-PREREQUISITE (backstop error_class)")
+    P("\n8. R-A DOWNSTREAM CHECK: SKIPPED-PREREQUISITE SHARE (backstop error_class, name level)")
+    if "N2" in A:
+        s2 = skipped_prereq_share_refused(A["N2"], tasks)
+        P(f"  like-for-like, backstop's way: refused clean B turns in N2, passing and failing together: "
+          f"{frac(s2['skipped'], s2['refused'])}   (reference: backstop M5, refused B turns in N1/N2, "
+          f"{BACKSTOP_SKIPPED_RANGE})")
+    else:
+        P("  like-for-like line needs N2 records")
     if "N0" in A:
-        for label, clean in (("clean history (backstop convention)", True), ("any history", False)):
+        for label, clean in (("clean history", True), ("any history", False)):
             s = skipped_prereq_share(A["N0"], tasks, clean_only=clean)
-            P(f"  {label}: {frac(s['skipped'], s['failing_trigger'])}   (backstop B turns: {BACKSTOP_SKIPPED_RANGE})")
+            P(f"  failing N0 trigger turns, {label} (a different population from backstop's; no reference value): "
+              f"{frac(s['skipped'], s['failing_trigger'])}")
     else:
         P("  no N0 records")
 
@@ -362,12 +409,32 @@ def build_report(records, tasks, model=None):
 
 # ---------------------------------------------------------------- io --------------------------------------------------
 
+def _read_jsonl(path):
+    """Records of one run file. A line that does not parse, or a last line without its trailing newline (a write in
+    progress or cut short), is skipped with a warning; study/smoke.py --resume trims such a line and redoes the run."""
+    out = []
+    with open(path, "rb") as f:
+        raw = f.read()
+    lines = raw.split(bytes([10]))
+    last = len(lines) - 1
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        if i == last:  # the file does not end with a newline
+            warnings.warn(f"{path}: skipping the last line, which has no trailing newline (truncated write?)")
+            continue
+        try:
+            out.append(json.loads(line))
+        except ValueError:
+            warnings.warn(f"{path}: skipping line {i + 1}, which is not valid JSON (truncated write?)")
+    return out
+
+
 def load_records(runs, model=None):
     out = []
     for arm in ARMS:
         for path in sorted(glob.glob(os.path.join(runs, f"*_{arm}.jsonl"))):
-            with open(path, encoding="utf-8") as f:
-                out += [json.loads(x) for x in f if x.strip()]
+            out += _read_jsonl(path)
     models = {r["model"] for r in out}
     if model:
         out = [r for r in out if r["model"] == model]

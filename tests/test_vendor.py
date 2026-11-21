@@ -102,3 +102,15 @@ def test_real_sources_md_describes_the_derived_change():
     with open(os.path.join(ROOT, "SOURCES.md"), encoding="utf-8") as f:
         text = f.read()
     assert "- `diag/loop.py`: " in text.split("| `diag/loop.py`")[1]
+
+
+def test_why_gate_copies_are_recorded_as_derived_rows():
+    rows = {r["file"]: r for r in vendor_backstop.read_sources(ROOT)}
+    for f in ("study/smoke_report.py", "scripts/dev_eval_d.py"):
+        row = rows[f]
+        assert row["status"] == "derived" and row["source"] == "evidence/scripts/why_gate.py"
+        assert re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"])
+        assert f not in vendor_backstop.check(ROOT)
+    with open(os.path.join(ROOT, "SOURCES.md"), encoding="utf-8") as f:
+        text = f.read()
+    assert "- `study/smoke_report.py`: " in text and "- `scripts/dev_eval_d.py`: " in text

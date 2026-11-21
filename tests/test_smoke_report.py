@@ -178,5 +178,52 @@ def test_build_report_header_and_sections():
     assert "generator-dev, exploratory, n=1 tasks, seed 1" in text
     assert "exploratory (smoke on generator-dev)" in text
     assert "FAIL" in text and "[0.10, 0.70]" in text          # N0 success 0/1 is outside the band
-    for needle in ("recovery", "D fire rate", "D precision", "skipped", "38", "absorbing", "secondary", "GPU-hours"):
+    for needle in ("recovery", "D fire rate", "D precision", "skipped", "37-45", "absorbing", "secondary", "GPU-hours"):
         assert needle.lower() in text.lower(), needle
+
+
+# ---- review fixes: labels, H3 rate, like-for-like R-A, truncated lines ---------------------------------------------
+
+def test_h3_rate_counts_every_clean_history_trigger_turn():
+    recs = [
+        rec("a", "N0", [turn(0, trig=True, ok=True)]),                                         # checked, pass
+        rec("b", "N0", [turn(0, trig=True, ok=False)]),                                        # checked, fail
+        rec("c", "N0", [turn(0, trig=True, ok=True, sc=True, checked=False)]),                 # stop-correct, unchecked: in the denominator only
+        rec("d", "N0", [turn(0, trig=True, ok=False), turn(1, trig=True, ok=True)]),           # second turn: history not clean
+        rec("e", "N0", [turn(0, trig=False, ok=True)]),                                        # no trigger
+    ]
+    h = sr.h3_rate(recs)
+    assert (h["pass"], h["trigger"]) == (1, 4)
+    assert h["rate"] == pytest.approx(1 / 4)
+
+
+def test_skipped_share_on_refused_clean_b_turns_known_answer():
+    tasks = {k: task(k, gt=[["f()", "g()"]]) for k in "abcd"}
+    def rt(tid, name, ok, er=1):
+        return rec(tid, "N2", [turn(0, ok=ok, er=er, calls=[call(name, 0, err=True)], stops=[stop(1)])])
+    recs = [rt("a", "g", True),       # skipped prerequisite, recovered (passing counts too)
+            rt("b", "g", False),      # skipped prerequisite, failed
+            rt("c", "f", False),      # right function
+            rt("d", "g", False, er=0)]  # not refused: excluded
+    s = sr.skipped_prereq_share_refused(recs, tasks)
+    assert (s["refused"], s["skipped"]) == (3, 2)
+
+
+def test_loader_skips_a_truncated_line_with_a_warning(tmp_path):
+    import json
+    good = json.dumps(rec("a", "N0", [turn(0)]))
+    (tmp_path / "m_N0.jsonl").write_text(good + "\n" + good.replace('"a"', '"b"') + "\n" + '{"id": "c", "ar', encoding="utf-8")
+    with pytest.warns(UserWarning, match="m_N0.jsonl"):
+        recs = sr.load_records(str(tmp_path))
+    assert [r["id"] for r in recs] == ["a", "b"]
+
+
+def test_report_labels_recovery_and_h3_and_like_for_like_ra():
+    tasks = {"t1": task("t1")}
+    recs = [rec("t1", a, [turn(0, ok=(a != "N0"), trig=True, er=0 if a == "N0" else 1,
+                               calls=[call("g", 0, err=True)], stops=[stop(1)])]) for a in ("N0", "N2", "D", "H")]
+    text = sr.build_report(recs, tasks)
+    assert "recovery r (why_gate rr; registered H1 measure)" in text
+    assert "analyze.py H3 rate (secondary)" in text
+    assert "backstop M5, refused B turns in N1/N2, 37-45%" in text
+    assert "38-44" not in text

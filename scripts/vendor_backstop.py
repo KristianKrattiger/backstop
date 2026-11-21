@@ -49,6 +49,14 @@ DERIVED = [
     {"file": "diag/loop.py", "src": "stage2/loop2.py",
      "note": "run_task2 body with decide_d (no explanation exit) replacing decide2, a diagnose/remaining_names (H only on non-empty ground-truth turns) "
              "hint before each error refusal for arms D and H, and hint_names/hint_source/d_fired/family recorded."},
+    {"file": "study/smoke_report.py", "src": "evidence/scripts/why_gate.py",
+     "note": "the M3 absorbing-failure model (q, tr, q_eff, pred and the bisection for +0.08) lifted into absorbing_fit over "
+             "lists of records (N0 reference, N2 treated, all smoke tasks instead of the base set), empty-input guards added, "
+             "arithmetic unchanged; clean_trigger_turns follows classed_turns (class B); the skipped-prerequisite "
+             "classification is imported from scripts/dev_eval_d.py."},
+    {"file": "scripts/dev_eval_d.py", "src": "evidence/scripts/why_gate.py",
+     "note": "gt_names, error_call and error_class copied verbatim (error_class renamed backstop_error_class, GT_NAME regex "
+             "included) at the top of the script, the rest of the file is new."},
 ]
 
 IMPORT_RE = re.compile(rb"(?m)^([ \t]*(?:from|import)[ \t]+)backstop\.")

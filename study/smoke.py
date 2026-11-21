@@ -4,8 +4,10 @@ Runs the first n tasks of pools/generator_dev.jsonl (file order) through arms N0
 seed. Arms are interleaved per task (task 1: N0, N2, D, H; task 2: ...), so every arm of a task shares session
 conditions (backstop stage 1 found local-model outcomes vary between sessions; same pattern as backstop
 `stage2/run.py`). One JSON line per (task, arm) is appended to `<out>/<model>_<arm>.jsonl` (model with ":" -> "-"),
-carrying `elapsed_s` (wall-clock seconds of that run) and `finished_at`. `<out>/smoke.log` gets one progress line per
-run. `--resume` skips (task id, arm) pairs already on disk; without it, existing run files are an error (nothing is
+carrying `elapsed_s` (wall-clock seconds of that run), `attempts` (1 unless a model call failed and the run was
+retried) and `finished_at`. `<out>/smoke.log` gets one progress line per run. `--resume` skips (task id, arm)
+pairs already on disk (a file holding another seed is an error) and first trims a truncated last line (partial JSON
+or no trailing newline), logging what it removed. Without `--resume`, existing run files are an error (nothing is
 ever overwritten). A run in which a model call failed (Ollama down, timeout) is retried and, if it keeps failing,
 is NOT written and the smoke stops (ModelUnavailable), so a resume redoes exactly that run.
 
@@ -52,11 +54,44 @@ def run_path(out, model, arm):
     return os.path.join(out, f"{model.replace(':', '-')}_{arm}.jsonl")
 
 
-def _done(path):
+def _repair(path, say):
+    """Trim a truncated last line (a crash mid-write): a final line that does not parse as JSON, or that lacks its
+    trailing newline, is removed (its run is redone) and what was removed is logged. Earlier bad lines are an error."""
+    if not os.path.exists(path):
+        return
+    with open(path, "rb") as f:
+        data = f.read()
+    if not data:
+        return
+    nl = bytes([10])
+    lines = data.split(nl)
+    if lines[-1] == b"":
+        lines.pop()
+    complete = data.endswith(nl)
+    try:
+        json.loads(lines[-1])
+        parses = True
+    except ValueError:
+        parses = False
+    if complete and parses:
+        return
+    keep = b"".join(x + nl for x in lines[:-1])
+    with open(path, "r+b") as f:
+        f.truncate(len(keep))
+    say(f"resume: removed {len(data) - len(keep)} bytes of a truncated last line from {os.path.basename(path)} "
+        f"({'not valid JSON' if not parses else 'no trailing newline'}): {lines[-1][:80]!r}; that run is redone")
+
+
+def _done(path, seed):
+    """Task ids already run with this seed; a record with another seed is an error (arms must share one seed)."""
     if not os.path.exists(path):
         return set()
     with open(path, encoding="utf-8") as f:
-        return {json.loads(line)["id"] for line in f if line.strip()}
+        recs = [json.loads(line) for line in f if line.strip()]
+    other = {r["seed"] for r in recs if r["seed"] != seed}
+    if other:
+        raise ValueError(f"{path} holds records with seed {sorted(other)}, not seed {seed}; refusing to resume")
+    return {r["id"] for r in recs}
 
 
 def _now():
@@ -79,9 +114,7 @@ def run_smoke(tasks, arms, model, seed, out, chat=None, resume=False, run_fn=Non
         existing = [p for p in paths.values() if os.path.exists(p) and os.path.getsize(p) > 0]
         if existing:
             raise FileExistsError(f"run files exist (use --resume to continue them): {existing}")
-    done = {a: _done(paths[a]) for a in arms}
     total = len(tasks) * len(arms)
-    n_done = sum(len(v) for v in done.values())
     written = 0
     with open(os.path.join(out, "smoke.log"), "a", encoding="utf-8") as logf:
         def say(msg):
@@ -90,6 +123,10 @@ def run_smoke(tasks, arms, model, seed, out, chat=None, resume=False, run_fn=Non
             logf.flush()
             log(line)
 
+        for a in arms:
+            _repair(paths[a], say)
+        done = {a: _done(paths[a], seed) for a in arms}
+        n_done = sum(len(v) for v in done.values())
         say(f"smoke start: model {model} seed {seed} tasks {len(tasks)} arms {list(arms)} "
             f"already done {n_done}/{total}")
         for task in tasks:
@@ -109,6 +146,7 @@ def run_smoke(tasks, arms, model, seed, out, chat=None, resume=False, run_fn=Non
                     raise ModelUnavailable(f"{task['id']} {arm}: model calls failed {retries + 1} times; "
                                            f"nothing written for it; fix the model and re-run with --resume")
                 rec["elapsed_s"] = round(elapsed, 2)
+                rec["attempts"] = attempt + 1
                 rec["finished_at"] = _now()
                 with open(paths[arm], "a", encoding="utf-8") as f:
                     f.write(json.dumps(rec, default=str) + "\n")
