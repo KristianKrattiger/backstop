@@ -40,6 +40,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+import uuid
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _p in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "adapters", "bfcl"), ROOT):
@@ -240,6 +241,26 @@ def wait_paused_default(model, runs=RUNS, unload=_unload, sleep=time.sleep):
     save_state(runs, dict(state="running", pid=os.getpid()))
 
 
+def _get_json(path, base=OLLAMA):
+    with urllib.request.urlopen(base + path, timeout=10) as r:
+        return json.loads(r.read())
+
+
+def ollama_provenance(models, fetch=None):
+    """The Ollama server version (GET /api/version) and, per model, its digest (from /api/tags): what the run's
+    responses came from. `fetch(path)` returns the parsed JSON of a GET (default: the local server; tests fake it)."""
+    fetch = fetch or _get_json
+    version = fetch("/api/version")["version"]
+    have = {m["name"]: m.get("digest") for m in fetch("/api/tags").get("models", [])}
+    digests = {}
+    for m in models:
+        name = m if m in have else f"{m}:latest"
+        if name not in have:
+            raise RuntimeError(f"model {m!r} is not pulled in Ollama (have: {sorted(have)})")
+        digests[m] = have[name]
+    return {"ollama_version": version, "models": digests}
+
+
 def pid_alive(pid):
     if not pid:
         return False
@@ -282,11 +303,15 @@ def _namespace(**kw):
 _LIVE = ("launched", "running", "paused")  # states in which the recorded pid may be a runner
 
 
-def cmd_run(a, runs=RUNS, chat=None):
+def cmd_run(a, runs=RUNS, chat=None, provenance=None):
     global _RUN_LOG
     guard_confirmatory()
     st = load_state(runs)
-    if st.get("pid") not in (None, os.getpid()) and st.get("state") in _LIVE and pid_alive(st["pid"]):
+    # A child spawned by `launch` (--stdout-is-log) finds the launcher's own "launched" record, whose pid (the pid Popen
+    # returned) need not be the child's: a venv's python.exe on Windows is a trampoline. `launch` already refused a
+    # second launch, so such a child counts only a runner that has started ("running", "paused") as live.
+    live = ("running", "paused") if getattr(a, "stdout_is_log", False) else _LIVE
+    if st.get("pid") not in (None, os.getpid()) and st.get("state") in live and pid_alive(st["pid"]):
         raise RuntimeError(f"a runner is already running (pid {st['pid']}); `pause` it first, or wait for it")
     tasks = load_tasks(a.pool, a.limit or sys.maxsize)
     for m in a.models:
@@ -299,6 +324,13 @@ def cmd_run(a, runs=RUNS, chat=None):
         _note(runs, f"run started: models {a.models} arms {a.arms} seeds {a.seeds} tasks {len(tasks)}"
                     f"{' (resume)' if a.resume else ''}")
         try:
+            prov = (provenance or ollama_provenance)(a.models)
+            save_state(runs, dict(ollama=prov))
+            _say(f"{_now()} ollama {prov['ollama_version']}; model digests: "
+                 + ", ".join(f"{m}={d}" for m, d in prov["models"].items()))
+            if st.get("ollama") and st["ollama"] != prov:
+                _say(f"{_now()} WARNING: ollama server or model digests CHANGED since the previous session: "
+                     f"was {json.dumps(st['ollama'], sort_keys=True)}, now {json.dumps(prov, sort_keys=True)}")
             run_interleaved(a.models, a.arms, a.seeds, tasks, runs=runs, chat=chat, resume=a.resume, log=_say)
         except BaseException as e:
             save_state(runs, dict(state="stopped", error=f"{type(e).__name__}: {e}"[:300]))
@@ -328,12 +360,22 @@ def cmd_launch(a, runs=RUNS, alive=pid_alive):
         kw["creationflags"] = 0x00000200 | 0x00000008  # CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS
     else:
         kw["start_new_session"] = True
-    p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.DEVNULL, stdout=open(run_log_path(runs), "a", encoding="utf-8"),
-                         stderr=subprocess.STDOUT, close_fds=True, **kw)
-    kw = dict(pid=p.pid, pool=a.pool, models=a.models, arms=a.arms, seeds=a.seeds, limit=a.limit)
-    if load_state(runs).get("pid") != p.pid:  # a quick child has already recorded its own state; keep it
-        kw["state"] = "launched"
-    save_state(runs, kw)
+    # Record "launched" with a token BEFORE spawning, so the child can only ever write over it, never the reverse; after
+    # Popen the pid is added only if that same record is still there (the child's own pid may differ from Popen's:
+    # a venv python.exe on Windows is a trampoline).
+    token = uuid.uuid4().hex
+    save_state(runs, dict(state="launched", launch_token=token, pid=None, pool=a.pool, models=a.models, arms=a.arms,
+                          seeds=a.seeds, limit=a.limit), drop=("error",))
+    try:
+        p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.DEVNULL,
+                             stdout=open(run_log_path(runs), "a", encoding="utf-8"), stderr=subprocess.STDOUT,
+                             close_fds=True, **kw)
+    except BaseException as e:
+        save_state(runs, dict(state="stopped", error=f"launch failed: {type(e).__name__}: {e}"[:300]))
+        raise
+    cur = load_state(runs)
+    if cur.get("state") == "launched" and cur.get("launch_token") == token:
+        save_state(runs, dict(pid=p.pid))
     print(f"run launched, pid {p.pid}. `python study/run.py status` to watch; log {run_log_path(runs)}")
 
 

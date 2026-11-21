@@ -70,10 +70,16 @@ def all_keys(runs, models=(MODEL,), arms=ARMS_D, seeds=(1,)):
 REAL_GUARD = run.guard_confirmatory
 
 
+REAL_PROVENANCE = run.ollama_provenance
+FAKE_PROV = {"ollama_version": "0.0.0-test", "models": {}}
+
+
 @pytest.fixture(autouse=True)
 def _frozen_ok(monkeypatch):
-    """The supervisor tests run on fake chats; the hash gate is tested on its own below (section "hash gate")."""
+    """The supervisor tests run on fake chats; the hash gate is tested on its own below (section "hash gate"), and
+    the Ollama provenance is faked (nothing here reaches the network)."""
     monkeypatch.setattr(run, "guard_confirmatory", lambda: None)
+    monkeypatch.setattr(run, "ollama_provenance", lambda models, fetch=None: dict(FAKE_PROV, models={m: "d-" + m for m in models}))
 
 
 def spy(calls, fail_after=None):
@@ -676,3 +682,139 @@ def test_cmd_run_calls_the_guard(tmp_path, monkeypatch):
     monkeypatch.setattr(run, "check_ollama", lambda m: None)
     run.cmd_run(args(limit=1), runs=str(tmp_path), chat=det_chat)
     assert calls == [1]
+
+
+# ---- fix round 2 ------------------------------------------------------------------------------------------------------------
+
+def test_child_spawned_by_launch_is_not_blocked_by_a_trampoline_pid(tmp_path, monkeypatch):
+    """A venv's python.exe is a trampoline: the pid Popen returns (recorded as state "launched") is alive but is not the
+    child's own os.getpid(). A launcher-spawned child (--stdout-is-log) must run anyway; a foreground run still refuses."""
+    runs = str(tmp_path)
+    run.save_state(runs, dict(state="launched", pid=os.getpid() + 100000))
+    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == os.getpid() + 100000)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    with pytest.raises(RuntimeError, match="already running"):
+        run.cmd_run(args(limit=1), runs=runs, chat=det_chat)  # foreground: still sees "launched"
+    run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
+    st = run.load_state(runs)
+    assert st["state"] == "done" and len(all_keys(tmp_path)) == 4
+
+
+def test_launcher_spawned_child_still_refuses_when_a_runner_is_running_or_paused(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "pid_alive", lambda pid: pid == 555)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    for state in ("running", "paused"):
+        run.save_state(runs, dict(state=state, pid=555))
+        with pytest.raises(RuntimeError, match="already running"):
+            run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
+    assert all_keys(tmp_path) == []
+
+
+def test_launch_never_overwrites_what_the_child_wrote_even_with_a_different_pid(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+
+    class P:
+        pid = 4242  # the trampoline
+
+    def popen(cmd, **kw):  # the real child (pid 9999) records itself before the parent's Popen call returns
+        run.save_state(runs, dict(state="running", pid=9999))
+        return P()
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    run.cmd_launch(args(), runs=runs)
+    st = run.load_state(runs)
+    assert st["state"] == "running" and st["pid"] == 9999
+
+
+def test_launch_records_launched_with_a_token_and_blocks_a_second_launch(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+
+    class P:
+        pid = 4242
+
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: P())
+    run.cmd_launch(args(), runs=runs)
+    st = run.load_state(runs)
+    assert st["state"] == "launched" and st["pid"] == 4242 and st["launch_token"]
+    with pytest.raises(RuntimeError, match="already running"):
+        run.cmd_launch(args(), runs=runs, alive=lambda pid: pid == 4242)
+    tokens = {st["launch_token"]}
+    run.cmd_launch(args(), runs=runs, alive=lambda pid: False)  # the first one is gone: a new launch is allowed
+    assert run.load_state(runs)["launch_token"] not in tokens
+
+
+def test_a_failed_spawn_does_not_leave_launched_behind(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+
+    def popen(cmd, **kw):
+        raise OSError("cannot spawn")
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    with pytest.raises(OSError):
+        run.cmd_launch(args(), runs=runs)
+    assert run.load_state(runs)["state"] != "launched"
+
+
+# ---- provenance --------------------------------------------------------------------------------------------------------------
+
+def fake_fetch(version="0.12.3", digests=None):
+    digests = digests if digests is not None else {"qwen2.5:7b": "abc123", "qwen2.5:3b": "def456"}
+    seen = []
+
+    def fetch(path):
+        seen.append(path)
+        if path == "/api/version":
+            return {"version": version}
+        if path == "/api/tags":
+            return {"models": [{"name": n, "digest": d} for n, d in digests.items()]}
+        raise AssertionError(path)
+
+    fetch.seen = seen
+    return fetch
+
+
+def test_ollama_provenance_reads_version_and_each_models_digest():
+    f = fake_fetch()
+    got = REAL_PROVENANCE(["qwen2.5:7b", "qwen2.5:3b"], fetch=f)
+    assert got == {"ollama_version": "0.12.3", "models": {"qwen2.5:7b": "abc123", "qwen2.5:3b": "def456"}}
+    assert sorted(f.seen) == ["/api/tags", "/api/version"]
+
+
+def test_ollama_provenance_matches_the_latest_tag_and_errors_on_a_missing_model():
+    got = REAL_PROVENANCE(["llama3"], fetch=fake_fetch(digests={"llama3:latest": "zzz"}))
+    assert got["models"] == {"llama3": "zzz"}
+    with pytest.raises(RuntimeError, match="not pulled"):
+        REAL_PROVENANCE(["nope"], fetch=fake_fetch())
+
+
+def test_cmd_run_records_provenance_in_status_and_run_log(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    monkeypatch.setattr(run, "ollama_provenance", lambda models, fetch=None: REAL_PROVENANCE(models, fetch=fake_fetch()))
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    st = run.load_state(runs)
+    assert st["ollama"] == {"ollama_version": "0.12.3", "models": {MODEL: "abc123"}}
+    log = chr(10).join(lines_in(run.run_log_path(runs)))
+    assert "ollama 0.12.3" in log and f"{MODEL}=abc123" in log
+
+
+def test_cmd_run_takes_an_injected_provenance_function(tmp_path, monkeypatch):
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=str(tmp_path), chat=det_chat,
+                provenance=lambda models: {"ollama_version": "9.9", "models": {m: "x" for m in models}})
+    assert run.load_state(str(tmp_path))["ollama"]["ollama_version"] == "9.9"
+
+
+def test_a_resume_warns_when_the_server_or_digest_changed(tmp_path, monkeypatch, capsys):
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    prov = lambda v, d: (lambda models: {"ollama_version": v, "models": {m: d for m in models}})  # noqa: E731
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat, provenance=prov("1.0", "aaa"))
+    capsys.readouterr()
+    run.cmd_run(args(limit=2, resume=True), runs=runs, chat=det_chat, provenance=prov("1.0", "aaa"))
+    assert "CHANGED" not in capsys.readouterr().out
+    run.cmd_run(args(limit=3, resume=True), runs=runs, chat=det_chat, provenance=prov("1.1", "bbb"))
+    out = capsys.readouterr().out
+    assert "CHANGED" in out and "1.0" in out and "1.1" in out and "aaa" in out and "bbb" in out
+    assert "CHANGED" in chr(10).join(lines_in(run.run_log_path(runs)))
