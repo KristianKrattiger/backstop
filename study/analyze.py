@@ -7,7 +7,8 @@ Confirmatory (qwen2.5:7b, test split, branched execution):
       trigger at first stop, checked, not stop-correct; among those with >= 1 error refusal; recovered = pass).
       lb_D = one-sided 95% lower bound of r_D, paired task bootstrap (5th percentile).
       D > N2: one-sided paired task bootstrap (tasks resampled once per draw, the same draw for both arms);
-      p = (draws with r_D - r_N2 <= 0, or undefined, + 1) / (BOOT + 1), backstop's recovery_test convention.
+      p = (draws with r_D - r_N2 <= 0, or undefined, + 1) / (BOOT + 1): a percentile-bootstrap inversion, backstop's
+      recovery_test convention (not a permutation test).
       H1 passes when lb_D >= 0.24 and the Holm-adjusted p < 0.05.
   H2  task success D > N0, exact one-sided McNemar on tasks paired by (id, seed). Passes when Holm-adjusted p < 0.05.
   Holm over the H1 and H2 p-values, family-wise alpha 0.05 (backstop study/analyze.py `holm`, copied).
@@ -132,7 +133,10 @@ def _boot_rate(num, den, idx):
 # ---- H1 --------------------------------------------------------------------------------------------------------------
 
 def h1(recs_D, recs_N2):
-    """Recovery D vs N2 on tasks present in both arms. Returns r_D, r_N2, lb_D, raw one-sided p, and the counts."""
+    """Recovery D vs N2 on tasks present in both arms. Returns r_D, r_N2, lb_D, raw one-sided p, and the counts.
+    The p-value is a percentile-bootstrap inversion (backstop study/analyze.py recovery_test convention, here with a
+    paired resample): the share of bootstrap draws in which r_D - r_N2 <= 0 (or is undefined), with +1 in numerator
+    and denominator. It is not a permutation test and not a studentized bootstrap."""
     pairs = _paired(recs_D, recs_N2)
     cd = np.array([_recovery_counts(d) for d, _ in pairs], float).reshape(-1, 2)
     cn = np.array([_recovery_counts(n) for _, n in pairs], float).reshape(-1, 2)
@@ -373,7 +377,7 @@ def analyze(records, tasks):
             "g2r": g2_robust(A["D"], A["N0"])}
 
 
-def build_report(records, tasks, label="confirmatory"):
+def build_report(records, tasks, label):
     R = analyze(records, tasks)
     A, r1, r2 = R["A"], R["h1"], R["h2"]
     p1, p2 = R["holm"]
@@ -470,7 +474,8 @@ def build_report(records, tasks, label="confirmatory"):
     return "\n".join(L) + "\n"
 
 
-def main(runs_dir, out, pool=DEFAULT_POOL, model=None, label="confirmatory"):
+def main(runs_dir, out, *, label, pool=DEFAULT_POOL, model=None):
+    """label (required, no default) names the data in the report header, e.g. "confirmatory" or "smoke (exploratory)"."""
     records = load_runs(runs_dir, model)
     if not records:
         raise SystemExit(f"no records under {runs_dir}")
@@ -491,9 +496,9 @@ def cli(argv=None):
     ap.add_argument("--pool", default=DEFAULT_POOL)
     ap.add_argument("--out", default=os.path.join(ROOT, "study", "analysis", "report.txt"))
     ap.add_argument("--model", default=None)
-    ap.add_argument("--label", default="confirmatory")
+    ap.add_argument("--label", required=True, help='data label for the report header, e.g. "confirmatory"')
     a = ap.parse_args(argv)
-    print(main(a.runs, a.out, a.pool, a.model, a.label), end="")
+    print(main(a.runs, a.out, label=a.label, pool=a.pool, model=a.model), end="")
 
 
 if __name__ == "__main__":

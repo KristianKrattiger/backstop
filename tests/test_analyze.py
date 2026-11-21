@@ -80,7 +80,8 @@ def test_verdict_strings_are_verbatim_in_spec():
 # ---- Holm --------------------------------------------------------------------------------------------------------
 
 def test_holm_matches_backstop():
-    # backstop study/analysis/report.txt lines 4-7: raw 0.0262 0.0898 0.0004 0.2517 -> Holm 0.0787 0.1796 0.0016 0.2517
+    # backstop study/analysis/report.txt lines 4-7 print raw 0.0262 0.0898 0.0004 0.2517 and Holm 0.0787 0.1796 0.0016
+    # 0.2517; from the rounded raw 0.0262 the Holm value is 3 x 0.0262 = 0.0786 (backstop used the unrounded p)
     adj = an.holm([0.0262, 0.0898, 0.0004, 0.2517])
     assert adj == pytest.approx([0.0786, 0.1796, 0.0016, 0.2517])
     assert an.holm([0.03, 0.01]) == pytest.approx([0.03, 0.02])
@@ -334,7 +335,7 @@ def test_n_for_returns_int_and_orders():
 
 def test_analyze_runs_on_smoke_files(tmp_path):
     out = tmp_path / "report.txt"
-    text = an.main(SMOKE, str(out), pool=POOL)
+    text = an.main(SMOKE, str(out), label="smoke (exploratory)", pool=POOL)
     lines = out.read_text(encoding="utf-8").splitlines()
     assert lines[0].startswith("VERDICT: ")
     assert lines[0][len("VERDICT: "):].split("  [")[0] in an.VERDICTS.values()
@@ -365,3 +366,42 @@ def test_measure_and_smoke_complete(tmp_path):
     assert pw.smoke_complete(str(tmp_path)) is False
     (tmp_path / "smoke.log").write_text("x\n2026 smoke done: 8 runs\n", encoding="utf-8")
     assert pw.smoke_complete(str(tmp_path)) is True
+
+
+def test_main_requires_label(tmp_path):
+    with pytest.raises(TypeError):
+        an.main(SMOKE, str(tmp_path / "r.txt"), pool=POOL)
+
+
+def test_transport_strata_sum_to_h1_n_on_smoke():
+    from study import smoke_report as sr
+    recs = an.load_runs(SMOKE)
+    A = sr.by_arm(recs)
+    tasks = sr.load_task_map(POOL, {r["id"] for r in recs})
+    tr = an.transport(A["D"], tasks)
+    h = an.h1(A["D"], A["N2"])
+    assert tr["skipped"]["n"] + tr["other"]["n"] == h["n_D"] == sr.recovery(A["D"])["refused"]
+    assert tr["skipped"]["k"] + tr["other"]["k"] == h["k_D"]
+
+
+def test_transport_strata_sum_to_h1_n_synthetic():
+    tasks, d, n2 = {}, [], []
+    for i, (ok, skipped) in enumerate([(True, True), (False, False), (True, False)]):
+        tasks[f"t{i}"] = {"id": f"t{i}", "ground_truth": [["pre()", "act()"]]}
+        d.append(rec(f"t{i}", "D", [tp_turn(ok, skipped), turn(1, ok=False, er=1, calls=[call("act", 0, err=True)],
+                                                                stops=[stop(1)])]))
+        n2.append(rec(f"t{i}", "N2", [tp_turn(False, skipped)]))
+    tr, h = an.transport(d, tasks), an.h1(d, n2)
+    assert tr["skipped"]["n"] + tr["other"]["n"] == h["n_D"]
+
+
+def test_power_provenance_from_records(tmp_path):
+    import json as _json
+    for arm in ("N0", "N2", "D", "H"):
+        r = rec("a", arm, [turn(0)])
+        r["set"], r["model"], r["seed"] = "gen", "qwen-x", 7
+        (tmp_path / f"qwen-x_{arm}.jsonl").write_text(_json.dumps(r) + "\n", encoding="utf-8")
+    pv = pw.provenance(str(tmp_path))
+    assert pv["sets"] == ["gen"] and pv["models"] == ["qwen-x"] and pv["seeds"] == ["7"]
+    assert [n for n, _ in pv["files"]] == [f"qwen-x_{a}.jsonl" for a in ("N0", "N2", "D", "H")]
+    assert all(len(h) == 64 for _, h in pv["files"])

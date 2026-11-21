@@ -1,8 +1,8 @@
 """Power and sample size for H1 and H2 (pre-registration; Amendment 1, P2), simulated from the BRANCHED smoke
-(study/smoke_branched: generator-dev, qwen2.5:7b, exploratory inputs). Style of backstop study/power.py.
+(default study/smoke_branched; exploratory inputs). Style of backstop study/power.py. Provenance (set, model, seed,
+run files with sha256, git commit) is read from the loaded records and --runs, not hardcoded.
 
-  python -X utf8 study/power.py [--runs study/smoke_branched] [--pool pools/generator_dev.jsonl]
-                                [--out evidence/outputs/power.txt]
+  python -X utf8 study/power.py [--runs study/smoke_branched] [--out evidence/outputs/power.txt]
 
 Inputs measured on the branched smoke:
   disc       D-N0 discordance on paired task success, (b + c) / n
@@ -28,6 +28,9 @@ Models (stated approximations of the registered tests):
 Targets (Amendment 1 C): power >= 0.80 for H2 gain +0.05, jointly with H1 at r_D = 0.40. GPU budget cap 45 h.
 """
 import argparse
+import glob
+import hashlib
+import subprocess
 import math
 import os
 import sys
@@ -53,7 +56,6 @@ CAP_H = 45.0
 N_GRID = list(range(25, 6001, 25))
 GAIN_GRID = [round(0.005 * i, 3) for i in range(1, 61)]   # 0.005 .. 0.300
 RUNS = os.path.join(ROOT, "study", "smoke_branched")
-POOL = os.path.join(ROOT, "pools", "generator_dev.jsonl")
 OUT = os.path.join(ROOT, "evidence", "outputs", "power.txt")
 
 
@@ -187,6 +189,25 @@ def _f(x, spec=".3f"):
     return "n/a" if x is None else format(x, spec)
 
 
+def provenance(runs):
+    """Set, model and seed values of the loaded records; the run files with their sha256 (CRLF->LF); the last git
+    commit touching --runs (None outside git)."""
+    records = sr.load_records(runs)
+    files = []
+    for arm in sr.ARMS:
+        for path in sorted(glob.glob(os.path.join(runs, f"*_{arm}.jsonl"))):
+            with open(path, "rb") as f:
+                raw = f.read().replace(bytes([13, 10]), bytes([10]))
+                files.append((os.path.basename(path), hashlib.sha256(raw).hexdigest()))
+    try:
+        commit = subprocess.run(["git", "-C", runs, "log", "-1", "--format=%h", "--", "."], capture_output=True,
+                                text=True, check=True).stdout.strip() or None
+    except (OSError, subprocess.CalledProcessError):
+        commit = None
+    return {"sets": sorted({str(r.get("set")) for r in records}), "models": sorted({r["model"] for r in records}),
+            "seeds": sorted({str(r.get("seed")) for r in records}), "files": files, "commit": commit}
+
+
 def report(runs=RUNS, sims=5000, allow_incomplete=False):
     complete = smoke_complete(runs)
     if not complete and not allow_incomplete:
@@ -196,14 +217,17 @@ def report(runs=RUNS, sims=5000, allow_incomplete=False):
     rel = os.path.relpath(runs, ROOT).replace(os.sep, "/")
     L = []
     P = L.append
-    P("POWER AND SAMPLE SIZE (pre-registration; Amendment 1 P2). Inputs: the branched smoke, exploratory, "
-      "generator-dev, qwen2.5:7b, seed 1.")
+    pv = provenance(runs)
+    P(f"POWER AND SAMPLE SIZE (pre-registration; Amendment 1 P2). Inputs (exploratory): {rel}, set "
+      f"{', '.join(pv['sets'])}, model {', '.join(pv['models'])}, seed {', '.join(pv['seeds'])}; git commit of the "
+      f"run files {pv['commit'] or 'n/a (not committed)'}.")
+    P("Run files, sha256 (CRLF->LF): " + "; ".join(f"{n} {h}" for n, h in pv["files"]))
     if not complete:
         P("PROVISIONAL: the branched smoke was not complete when this was written; do not register these numbers.")
     P(f"Simulations: {sims} per point, RNG seed {SEED}; alpha {ALPHA} one-sided (Holm's first step, two primaries); "
       f"target power {TARGET}; n grid {N_GRID[0]}..{N_GRID[-1]} step 25. Method: study/power.py docstring.")
     P("")
-    P(f"INPUTS (source: {rel}/qwen2.5-7b_<arm>.jsonl, {m['tasks']} tasks with all four arms; via study/smoke_report.py)")
+    P(f"INPUTS (source: the run files above, {m['tasks']} tasks with all four arms; via study/smoke_report.py)")
     lo, hi = wilson(m["b"] + m["c"], m["tasks"]) if m["tasks"] else (math.nan, math.nan)
     P(f"  D-N0 discordance on paired task success: b (D only) {m['b']} + c (N0 only) {m['c']} over {m['tasks']} = "
       f"{m['disc']:.3f} (Wilson 95% [{lo:.3f}, {hi:.3f}])")
@@ -257,6 +281,10 @@ def report(runs=RUNS, sims=5000, allow_incomplete=False):
           f"H1 power {h1_power(recommended, m['b_counts'], EFFECT_H1, m['r_n2'], m['coverage'], sims):.3f}; "
           f"joint {joint_power(recommended, m, EFFECT_H1, EFFECT_H2, m['coverage'], sims):.3f} (measured disc)")
         P(f"  test pool needed: build_pool --k {math.ceil(recommended * 1.2)} (plan Task 11 step 4: n x 1.2)")
+    P("")
+    P("CAVEAT: verdict-level power (\"Deployable ...\") is lower than the joint H1/H2 power above, because G1 and G2 "
+      "must also pass and are not simulated here; on the branched smoke G2's bootstrap bound was unstable (95th "
+      "percentile 5.0 from 15 vs 13 post-fork wrong actions; study/analyze.py on study/smoke_branched).")
     P("")
     P("SENSITIVITY (not used for n; H2 power at the recommended n by discordance, and H1 n by coverage / r_N2)")
     if recommended:

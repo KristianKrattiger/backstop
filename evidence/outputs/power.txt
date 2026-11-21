@@ -1,7 +1,8 @@
-POWER AND SAMPLE SIZE (pre-registration; Amendment 1 P2). Inputs: the branched smoke, exploratory, generator-dev, qwen2.5:7b, seed 1.
+POWER AND SAMPLE SIZE (pre-registration; Amendment 1 P2). Inputs (exploratory): study/smoke_branched, set gen, model qwen2.5:7b, seed 1; git commit of the run files a7c5fe9.
+Run files, sha256 (CRLF->LF): qwen2.5-7b_N0.jsonl a3a9bef588934e0e12245c4cb747dc43dfd566fc31a4045b178571545f9c8a00; qwen2.5-7b_N2.jsonl 33e7f2d6f87fb6090144b1bfd3167d8225f65ed9eea8718d1c3aff307172f2cd; qwen2.5-7b_D.jsonl 08160e124b19142ac93d4b34389c0c059fa2327968e454d277bbf525ef09d855; qwen2.5-7b_H.jsonl 34bd4861bafb493dd182cd0afbf08e6c3a28c35d79bc3bb395819780ccdeb0e7
 Simulations: 5000 per point, RNG seed 20261121; alpha 0.025 one-sided (Holm's first step, two primaries); target power 0.8; n grid 25..6000 step 25. Method: study/power.py docstring.
 
-INPUTS (source: study/smoke_branched/qwen2.5-7b_<arm>.jsonl, 40 tasks with all four arms; via study/smoke_report.py)
+INPUTS (source: the run files above, 40 tasks with all four arms; via study/smoke_report.py)
   D-N0 discordance on paired task success: b (D only) 3 + c (N0 only) 0 over 40 = 0.075 (Wilson 95% [0.026, 0.199])
   refused class-B turns per task in D: 15/40 = 0.375; per-task counts [2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]...
   N2 recovery r_N2 (why_gate rr): 1/13 = 0.077; D (for reference) 7/15
@@ -21,6 +22,8 @@ BUDGET (cap 45 GPU h; GPU h = n x 0.965 min per task / 60)
   RECOMMENDED n = 675 (the larger joint n (measured disc, disc upper bound), within the cap; 10.9 GPU h)
   at n 675: H2 power at +0.05 0.999 (measured disc), 0.824 (disc upper bound); MDE 0.035 / 0.050; H1 power 1.000; joint 0.999 (measured disc)
   test pool needed: build_pool --k 810 (plan Task 11 step 4: n x 1.2)
+
+CAVEAT: verdict-level power ("Deployable ...") is lower than the joint H1/H2 power above, because G1 and G2 must also pass and are not simulated here; on the branched smoke G2's bootstrap bound was unstable (95th percentile 5.0 from 15 vs 13 post-fork wrong actions; study/analyze.py on study/smoke_branched).
 
 SENSITIVITY (not used for n; H2 power at the recommended n by discordance, and H1 n by coverage / r_N2)
   disc 0.075: H2 power at +0.05 0.999, +0.03 0.791; MDE 0.035
