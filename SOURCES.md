@@ -160,9 +160,11 @@ Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backsto
 | `diag/loop.py` | `stage2/loop2.py` | b7de6a6 | - | 8dfb112fc78155900bb69ee8d12233d8f4cddf4802358fc09a633479c6b832df | `derived` |
 | `study/smoke_report.py` | `evidence/scripts/why_gate.py` | b7de6a6 | - | 75a7a89448f38b2de9625a2414871bc3ecdbb7255267ba4cdc19270e2ff2be4b | `derived` |
 | `scripts/dev_eval_d.py` | `evidence/scripts/why_gate.py` | b7de6a6 | - | 75a7a89448f38b2de9625a2414871bc3ecdbb7255267ba4cdc19270e2ff2be4b | `derived` |
+| `study/run.py` | `stage2/run.py` | b7de6a6 | - | 7080219a18f90ede8326489ab877ac82c652264bc8b41e1267314caa1ef6f581 | `derived` |
 
 Changes in derived files:
 
 - `diag/loop.py`: run_task2 body with decide_d (no explanation exit) replacing decide2, a diagnose/remaining_names (H only on non-empty ground-truth turns) hint before each error refusal for arms D and H, and hint_names/hint_source/d_fired/family recorded.
 - `study/smoke_report.py`: the M3 absorbing-failure model (q, tr, q_eff, pred and the bisection for +0.08) lifted into absorbing_fit over lists of records (N0 reference, N2 treated, all smoke tasks instead of the base set), empty-input guards added, arithmetic unchanged; clean_trigger_turns follows classed_turns (class B); the skipped-prerequisite classification is imported from scripts/dev_eval_d.py.
 - `scripts/dev_eval_d.py`: gt_names, error_call and error_class copied verbatim (error_class renamed backstop_error_class, GT_NAME regex included) at the top of the script, the rest of the file is new.
+- `study/run.py`: run_interleaved, `_done`, the pause flag and the status/launch/pause/resume commands, kept as in stage2/run.py in shape and rewritten for branched execution (one SharedChat per (model, seed), arms of a task run back to back in an order shuffled per (seed, task id), pause only between tasks, response store per (model, seed) repaired on resume); the pilot task set, the F-arms and runqueue are dropped, `_done` and the repair step live in study/runlib.py (shared with study/smoke.py), the pause wait unloads the model through Ollama directly, and lists are comma-separated.

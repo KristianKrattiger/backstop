@@ -57,6 +57,8 @@ DERIVED = [
     {"file": "scripts/dev_eval_d.py", "src": "evidence/scripts/why_gate.py",
      "note": "gt_names, error_call and error_class copied verbatim (error_class renamed backstop_error_class, GT_NAME regex "
              "included) at the top of the script, the rest of the file is new."},
+    {"file": "study/run.py", "src": "stage2/run.py",
+     "note": 'run_interleaved, `_done`, the pause flag and the status/launch/pause/resume commands, kept as in stage2/run.py in shape and rewritten for branched execution (one SharedChat per (model, seed), arms of a task run back to back in an order shuffled per (seed, task id), pause only between tasks, response store per (model, seed) repaired on resume); the pilot task set, the F-arms and runqueue are dropped, `_done` and the repair step live in study/runlib.py (shared with study/smoke.py), the pause wait unloads the model through Ollama directly, and lists are comma-separated.'},
 ]
 
 IMPORT_RE = re.compile(rb"(?m)^([ \t]*(?:from|import)[ \t]+)backstop\.")

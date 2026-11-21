@@ -26,11 +26,8 @@ the saving.
 import argparse
 import json
 import os
-import random
 import sys
 import time
-import urllib.request
-from datetime import datetime
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 for _p in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "adapters", "bfcl"), ROOT):
@@ -40,14 +37,12 @@ for _p in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "adapters", "bfcl")
 from diag.branch import SharedChat  # noqa: E402
 from diag.gate import ARMS_D  # noqa: E402
 from diag.loop import run_task_d  # noqa: E402
+from study.runlib import (ModelUnavailable, _check_mode, _done, _repair, arm_order, check_ollama,  # noqa: E402,F401
+                          execute_run, _now)
 
 ARMS = ARMS_D
 POOL = os.path.join(ROOT, "pools", "generator_dev.jsonl")
 SEED = 1
-
-
-class ModelUnavailable(RuntimeError):
-    """A run kept failing on model calls (the record would be junk)."""
 
 
 def load_tasks(pool_path, n):
@@ -66,79 +61,8 @@ def run_path(out, model, arm):
     return os.path.join(out, f"{model.replace(':', '-')}_{arm}.jsonl")
 
 
-def _repair(path, say):
-    """Trim a truncated last line (a crash mid-write): a final line that does not parse as JSON, or that lacks its
-    trailing newline, is removed (its run is redone) and what was removed is logged. Earlier bad lines are an error."""
-    if not os.path.exists(path):
-        return
-    with open(path, "rb") as f:
-        data = f.read()
-    if not data:
-        return
-    nl = bytes([10])
-    lines = data.split(nl)
-    if lines[-1] == b"":
-        lines.pop()
-    complete = data.endswith(nl)
-    try:
-        json.loads(lines[-1])
-        parses = True
-    except ValueError:
-        parses = False
-    if complete and parses:
-        return
-    keep = b"".join(x + nl for x in lines[:-1])
-    with open(path, "r+b") as f:
-        f.truncate(len(keep))
-    say(f"resume: removed {len(data) - len(keep)} bytes of a truncated last line from {os.path.basename(path)} "
-        f"({'not valid JSON' if not parses else 'no trailing newline'}): {lines[-1][:80]!r}; that run is redone")
-
-
-def _done(path, seed):
-    """Task ids already run with this seed; a record with another seed is an error (arms must share one seed)."""
-    if not os.path.exists(path):
-        return set()
-    with open(path, encoding="utf-8") as f:
-        recs = [json.loads(line) for line in f if line.strip()]
-    other = {r["seed"] for r in recs if r["seed"] != seed}
-    if other:
-        raise ValueError(f"{path} holds records with seed {sorted(other)}, not seed {seed}; refusing to resume")
-    return {r["id"] for r in recs}
-
-
 def store_path(out, model):
     return os.path.join(out, f"responses_{model.replace(':', '-')}.jsonl")
-
-
-def arm_order(arms, seed, task_id):
-    """The order the arms of one task run in under --branched: reproducible from (seed, task id)."""
-    order = list(arms)
-    random.Random(f"{seed}:{task_id}").shuffle(order)
-    return order
-
-
-def _check_mode(path, branched):
-    """One --out directory holds one mode: records with `cached_calls` are branched, those without are not, and a
-    resume must not mix them (the two kinds of record are not comparable arm to arm)."""
-    if not os.path.exists(path):
-        return
-    with open(path, encoding="utf-8") as f:
-        recs = [json.loads(line) for line in f if line.strip()]
-    have = {"cached_calls" in r for r in recs}
-    if branched and False in have:
-        raise ValueError(f"{path} holds records without cached_calls (an unbranched run); refusing to resume it with "
-                         f"--branched")
-    if not branched and True in have:
-        raise ValueError(f"{path} holds records with cached_calls (a --branched run); refusing to resume it without "
-                         f"--branched")
-
-
-def _now():
-    return datetime.now().astimezone().isoformat(timespec="seconds")
-
-
-def _failed_calls(rec):
-    return [t["turn"] for t in rec["turns"] if t["end_reason"] == "call_failed"]
 
 
 def run_smoke(tasks, arms, model, seed, out, chat=None, resume=False, run_fn=None, log=print, clock=time.monotonic,
@@ -183,44 +107,17 @@ def run_smoke(tasks, arms, model, seed, out, chat=None, resume=False, run_fn=Non
             for arm in (order if branched else arms):
                 if task["id"] in done[arm]:
                     continue
-                for attempt in range(retries + 1):
-                    hits0, misses0 = (shared.hits, shared.misses) if branched else (0, 0)
-                    t0 = clock()
-                    rec = run_fn(task, arm, model, seed, chat=shared if branched else chat)
-                    elapsed = clock() - t0
-                    failed = _failed_calls(rec)
-                    if not failed:
-                        break
-                    say(f"model call failed in {task['id']} {arm} turns {failed} "
-                        f"(attempt {attempt + 1}/{retries + 1}): {rec['turns'][failed[0]]['final_text'][:200]}")
-                else:
-                    raise ModelUnavailable(f"{task['id']} {arm}: model calls failed {retries + 1} times; "
-                                           f"nothing written for it; fix the model and re-run with --resume")
-                rec["elapsed_s"] = round(elapsed, 2)
-                rec["attempts"] = attempt + 1
-                rec["finished_at"] = _now()
-                extra = ""
-                if branched:
-                    rec["cached_calls"], rec["fresh_calls"] = shared.hits - hits0, shared.misses - misses0
-                    rec["arm_order"], rec["arm_position"] = order, order.index(arm)
-                    extra = f" cached={rec['cached_calls']} fresh={rec['fresh_calls']}"
+                rec, extra = execute_run(run_fn, task, arm, model, seed, chat, say, shared=shared,
+                                         order=order if branched else None, retries=retries, clock=clock)
                 with open(paths[arm], "a", encoding="utf-8") as f:
                     f.write(json.dumps(rec, default=str) + "\n")
                 done[arm].add(task["id"])
                 written += 1
                 n_done += 1
                 say(f"[{model} {arm} s{seed}] {n_done}/{total} {task['id']} pass={rec['task_pass']} "
-                    f"calls={rec['model_calls']}{extra} {elapsed:.0f}s")
+                    f"calls={rec['model_calls']}{extra} {rec['elapsed_s']:.0f}s")
         say(f"smoke done: wrote {written} records")
     return written
-
-
-def check_ollama(model, base="http://localhost:11434"):
-    """Raise if Ollama is unreachable or the model is not pulled."""
-    with urllib.request.urlopen(base + "/api/tags", timeout=10) as r:
-        names = {m["name"] for m in json.loads(r.read()).get("models", [])}
-    if model not in names and f"{model}:latest" not in names:
-        raise RuntimeError(f"model {model!r} is not pulled in Ollama (have: {sorted(names)})")
 
 
 def main(argv=None):
