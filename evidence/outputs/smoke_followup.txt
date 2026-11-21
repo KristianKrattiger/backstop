@@ -1,0 +1,83 @@
+SMOKE FOLLOW-UP: post-hoc, exploratory; generator-dev smoke (qwen2.5:7b, n=40, seed 1). Not registered.
+Simulations: 4000 draws each, RNG seed 20261121, alpha 0.025 (Holm first step, two primaries).
+
+A. RUN-TO-RUN NOISE: tasks where no arm refused anything (N2, D, H all zero refusals), so every arm saw the
+   same treatment; any difference in task outcome is decoding noise (temperature 0.2, one seed)
+  quiet tasks 22/40; with any outcome disagreement across the 4 arms 1/22
+  pairwise disagreement rate on quiet tasks: 3/132 = 0.023
+
+B. PAIRED TASK OUTCOMES (b = first arm passes, second fails; c = reverse; exact one-sided McNemar p)
+  D vs N0: n 40, b 4, c 4, discordant 8/40 = 0.200, net +0, p 0.637
+  N2 vs N0: n 40, b 2, c 4, discordant 6/40 = 0.150, net -2, p 0.891
+  D vs N2: n 40, b 2, c 0, discordant 2/40 = 0.050, net +2, p 0.250
+  H vs N0: n 40, b 8, c 4, discordant 12/40 = 0.300, net +4, p 0.194
+  H2 power (D > N0, exact McNemar, one-sided 0.025); discordance held at the smoke's D-N0 rate 0.200; true gain g sets p10 = (disc+g)/2, p01 = (disc-g)/2
+    gain +0.03: n=200: 0.12, n=300: 0.18, n=500: 0.30, n=800: 0.44
+    gain +0.05: n=200: 0.29, n=300: 0.45, n=500: 0.69, n=800: 0.87
+    gain +0.08: n=200: 0.66, n=300: 0.86, n=500: 0.98, n=800: 1.00
+    gain +0.10: n=200: 0.88, n=300: 0.97, n=500: 1.00, n=800: 1.00
+
+C. H1 POWER (Wilson lower bound >= 0.24 AND one-sided Fisher D > N2 < 0.025)
+  refused class-B turns per task in D: 12/40 = 0.300
+    r_D 0.50, r_N2 0.15: n=100: 0.74, n=200: 0.97, n=300: 1.00, n=500: 1.00
+    r_D 0.40, r_N2 0.15: n=100: 0.39, n=200: 0.72, n=300: 0.90, n=500: 0.99
+    r_D 0.35, r_N2 0.20: n=100: 0.13, n=200: 0.31, n=300: 0.50, n=500: 0.74
+    r_D 0.30, r_N2 0.15: n=100: 0.08, n=200: 0.17, n=300: 0.25, n=500: 0.41
+
+D. RECOVERY BY BACKSTOP ERROR CLASS (refused class-B turns; skipped prerequisite vs every other class)
+  N2: skipped prerequisite 1/8 = 0.125; other 1/5 = 0.200
+  D: skipped prerequisite 5/8 = 0.625; other 1/4 = 0.250
+  H: skipped prerequisite 7/8 = 0.875; other 1/5 = 0.200
+  D recovery reweighted to a skipped-prerequisite share of 0.37: 0.389
+  D recovery reweighted to a skipped-prerequisite share of 0.41: 0.404
+  D recovery reweighted to a skipped-prerequisite share of 0.45: 0.419
+
+E. SKIPPED-PREREQUISITE SHARE among refused class-B turns in N2: 8/13 = 0.615, Wilson 95% [0.355, 0.823] (backstop M5: 0.37-0.45)
+  pooled over N2, D, H (same tasks, so not independent; descriptive only): 24/38 = 0.632, Wilson 95% [0.473, 0.766]
+
+F. WRONG ACTIONS
+  N0: total 29; top 3 tasks 12 (gen_39:6, gen_33:3, gen_18:3); before first refusal 29, at/after 0
+  N2: total 44; top 3 tasks 25 (gen_22:14, gen_18:8, gen_20:3); before first refusal 27, at/after 17
+  D: total 38; top 3 tasks 17 (gen_22:10, gen_26:4, gen_39:3); before first refusal 24, at/after 14
+  H: total 39; top 3 tasks 21 (gen_22:14, gen_18:4, gen_39:3); before first refusal 27, at/after 12
+  ratio N2/N0: 1.517; leave-one-task-out range [1.034, 1.870]
+    paired task bootstrap 95% [0.708, 3.242]
+  ratio D/N0: 1.310; leave-one-task-out range [0.966, 1.522]
+    paired task bootstrap 95% [0.742, 2.632]
+
+G. FAMILY MIX of the 40 smoke tasks: {'conversion': 1, 'id_chains': 5, 'multi_call': 1, 'navigation': 5, 'preconditions': 4, 'stop_correct': 24}
+
+H. PRE-TREATMENT DIVERGENCE: executed calls (turn, name, args) before the first refusal anywhere in the task,
+   cut to the shortest arm's prefix; arms grouped by identical prefix. No arm has been treated differently yet,
+   so any split is decoding nondeterminism (arm order is fixed N0, N2, D, H per task)
+  tasks whose pre-treatment prefix differs between arms: 28/40
+     12  N0+N2+D+H
+      7  N0 | N2 | D | H
+      7  N2+D+H | N0
+      6  N0+D+H | N2
+      2  N2+D | N0 | H
+      2  N0+N2+D | H
+      2  N0+N2+H | D
+      1  D+H | N0 | N2
+      1  N0+D | N2+H
+
+I. DISCORDANCE WITH N0, quiet tasks (22) vs tasks where some arm refused (18)
+  N2: refused-somewhere tasks b 2, c 3; quiet tasks discordant 1/22
+  D: refused-somewhere tasks b 4, c 3; quiet tasks discordant 1/22
+  H: refused-somewhere tasks b 8, c 3; quiet tasks discordant 1/22
+  turns failed with an empty model response (fail_reason empty_turn_model_response): N0 2, N2 4, D 4, H 3
+
+J. BRANCHED DESIGN (proposal): run one shared trajectory and fork arms only where their gate decisions differ
+   cost estimate from the smoke: quiet tasks cost one N0 run; on other tasks each of N2, D, H adds its elapsed
+   time scaled by its share of calls after its first refusal (upper bound: forks after N2/D agree are counted
+   separately)
+  current design 1.56 GPU h for 40 tasks; branched estimate 0.72 h (ratio 0.46); 1.08 min per task over all arms
+  projected GPU h, branched: n=500: 9.0 h; n=1000: 18.1 h; n=1500: 27.1 h; n=2000: 36.1 h
+  H2 power, exact one-sided McNemar at 0.025, by D-N0 discordance rate (branching zeroes quiet-task
+  and pre-treatment discordance; the post-branch rate is not measured here, so a range is shown)
+    disc 0.10, gain +0.03: n=500: 0.51, n=1000: 0.84, n=1500: 0.95, n=2000: 0.99
+    disc 0.10, gain +0.05: n=500: 0.94, n=1000: 1.00, n=1500: 1.00, n=2000: 1.00
+    disc 0.15, gain +0.03: n=500: 0.36, n=1000: 0.66, n=1500: 0.83, n=2000: 0.93
+    disc 0.15, gain +0.05: n=500: 0.80, n=1000: 0.99, n=1500: 1.00, n=2000: 1.00
+    disc 0.20, gain +0.03: n=500: 0.31, n=1000: 0.53, n=1500: 0.72, n=2000: 0.84
+    disc 0.20, gain +0.05: n=500: 0.67, n=1000: 0.93, n=1500: 0.99, n=2000: 1.00
