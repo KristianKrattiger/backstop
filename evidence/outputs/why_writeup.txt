@@ -1,0 +1,114 @@
+DERIVED NUMBERS FOR docs/WHY.md (exploratory, post-hoc; stage 1 4e10776, stage 2 pilot e8a8db3, probe 0e91be1)
+Script: evidence/scripts/why_writeup.py. B / I and 'refused' as in why_gate.py (clean history, first error refusal).
+
+W0. DATASET INVENTORY (records per model x arm; sets; seeds)
+  llama3.1:8b F0: records 300; sets {'base': 100, 'miss_func': 100, 'miss_param': 100}; seeds [1, 2]
+  llama3.1:8b F2: records 300; sets {'base': 100, 'miss_func': 100, 'miss_param': 100}; seeds [1, 2]
+  llama3.1:8b N0: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  llama3.1:8b N1: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  llama3.1:8b N2: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  llama3.1:8b N3: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  qwen2.5:7b F0: records 300; sets {'base': 100, 'miss_func': 100, 'miss_param': 100}; seeds [1, 2]
+  qwen2.5:7b F2: records 300; sets {'base': 100, 'miss_func': 100, 'miss_param': 100}; seeds [1, 2]
+  qwen2.5:7b N0: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  qwen2.5:7b N1: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  qwen2.5:7b N2: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  qwen2.5:7b N3: records 450; sets {'base': 150, 'miss_func': 150, 'miss_param': 150}; seeds [1]
+  probe llama3.1:8b H: records 100; sets {'base': 100}; seeds [1]; ended early 82
+  probe llama3.1:8b Q: records 300; sets {'base': 100, 'miss_func': 100, 'miss_param': 100}; seeds [1]; ended early 285
+  probe qwen2.5:7b H: records 100; sets {'base': 100}; seeds [1]; ended early 59
+  probe qwen2.5:7b Q: records 300; sets {'base': 100, 'miss_func': 100, 'miss_param': 100}; seeds [1]; ended early 265
+
+W1. PER REFUSED CLEAN TRIGGER TURN (B and I pooled): share that is B, share where the refusal helps (B recovered), share where it pushes a state change on an I turn
+    The B:I mix depends on the task design (1 base set : 2 miss sets), so these shares are design-dependent.
+  llama3.1:8b N1: refused 370; B 270/370 = 0.730; helps (B recovered) 10/370 = 0.027; I pushed to a state change 0/370 = 0.000
+  llama3.1:8b N2: refused 369; B 268/369 = 0.726; helps (B recovered) 22/369 = 0.060; I pushed to a state change 35/369 = 0.095
+  llama3.1:8b N3: refused 361; B 262/361 = 0.726; helps (B recovered) 10/361 = 0.028; I pushed to a state change 0/361 = 0.000
+  llama3.1:8b F2: refused 181; B 144/181 = 0.796; helps (B recovered) 30/181 = 0.166; I pushed to a state change 12/181 = 0.066
+  qwen2.5:7b N1: refused 283; B 199/283 = 0.703; helps (B recovered) 42/283 = 0.148; I pushed to a state change 19/283 = 0.067
+  qwen2.5:7b N2: refused 275; B 194/275 = 0.705; helps (B recovered) 34/275 = 0.124; I pushed to a state change 12/275 = 0.044
+  qwen2.5:7b N3: refused 284; B 194/284 = 0.683; helps (B recovered) 38/284 = 0.134; I pushed to a state change 19/284 = 0.067
+  qwen2.5:7b F2: refused 112; B 82/112 = 0.732; helps (B recovered) 18/112 = 0.161; I pushed to a state change 12/112 = 0.107
+
+W2. ERROR CLASS AS A SHARE OF REFUSED B TURNS (counts are in why_gate.txt M5)
+  llama3.1:8b N1 (n 270): right function, failed anyway (args or state) 133/270 = 0.493; skipped a prerequisite call (ground truth calls it earlier) 101/270 = 0.374; called a function not in this turn's ground truth 36/270 = 0.133
+  llama3.1:8b N2 (n 268): right function, failed anyway (args or state) 130/268 = 0.485; skipped a prerequisite call (ground truth calls it earlier) 103/268 = 0.384; called a function not in this turn's ground truth 35/268 = 0.131
+  llama3.1:8b F2 (n 144): skipped a prerequisite call (ground truth calls it earlier) 71/144 = 0.493; right function, failed anyway (args or state) 57/144 = 0.396; called a function not in this turn's ground truth 16/144 = 0.111
+  qwen2.5:7b N1 (n 199): skipped a prerequisite call (ground truth calls it earlier) 85/199 = 0.427; right function, failed anyway (args or state) 80/199 = 0.402; called a function not in this turn's ground truth 34/199 = 0.171
+  qwen2.5:7b N2 (n 194): skipped a prerequisite call (ground truth calls it earlier) 88/194 = 0.454; right function, failed anyway (args or state) 75/194 = 0.387; called a function not in this turn's ground truth 31/194 = 0.160
+  qwen2.5:7b F2 (n 82): skipped a prerequisite call (ground truth calls it earlier) 44/82 = 0.537; right function, failed anyway (args or state) 23/82 = 0.280; called a function not in this turn's ground truth 15/82 = 0.183
+
+W3. OUTLIER SENSITIVITY: qwen2.5:7b F2 with and without multi_turn_miss_func_87 seed 1
+  with: I refused 30, changed state 12/30 = 0.400, wrong after refusal 98 (3.27/turn); s_I x c = 0.360 x 0.400 = 0.144; stop-correct turns refused then changed 14/200 = 0.070; B recovered 18/82 = 0.220; wrong actions on base tasks (the pilot report's wrong-action ratio uses base tasks only) 80
+  without: I refused 29, changed state 11/29 = 0.379, wrong after refusal 13 (0.45/turn); s_I x c = 0.360 x 0.379 = 0.137; stop-correct turns refused then changed 13/199 = 0.065; B recovered 18/82 = 0.220; wrong actions on base tasks (the pilot report's wrong-action ratio uses base tasks only) 80
+
+W4. ABSORBING-FAILURE MODEL: parameters, consistency with why_gate.txt M3, and gain as a function of r
+    gain(r) = (1/n) * sum over failed reference tasks whose first failing checked turn is a trigger turn of r * q_eff(r)^k, k = checked turns after it; q_eff(r) = q + (1 - q) * tau * r
+  llama3.1:8b N0->N2: n 150; r 0.092 (from 109 refused base B turns); q 0.496; tau 0.614; eligible tasks 105, turns after the first failure {0: 11, 1: 24, 2: 34, 3: 20, 4: 14, 5: 2}
+    predicted at observed r +0.023; observed +0.027; r needed for +0.04 0.155, for +0.08 0.284
+    gain(r): r=0.00 +0.000, r=0.05 +0.012, r=0.10 +0.025, r=0.15 +0.038, r=0.20 +0.053, r=0.25 +0.069, r=0.30 +0.086, r=0.40 +0.122, r=0.50 +0.164, r=0.75 +0.293, r=1.00 +0.463
+    gain at the probe's H recovery for this model (r = 0.181; P1 base B turns, a ground-truth hint, different turn set): +0.047
+  llama3.1:8b N0->N1: n 150; r 0.028 (from 108 refused base B turns); q 0.496; tau 0.614; eligible tasks 105, turns after the first failure {0: 11, 1: 24, 2: 34, 3: 20, 4: 14, 5: 2}
+    predicted at observed r +0.007; observed +0.000; r needed for +0.04 0.155, for +0.08 0.284
+    gain(r): r=0.00 +0.000, r=0.05 +0.012, r=0.10 +0.025, r=0.15 +0.038, r=0.20 +0.053, r=0.25 +0.069, r=0.30 +0.086, r=0.40 +0.122, r=0.50 +0.164, r=0.75 +0.293, r=1.00 +0.463
+    gain at the probe's H recovery for this model (r = 0.181; P1 base B turns, a ground-truth hint, different turn set): +0.047
+  llama3.1:8b F0->F2: n 100; r 0.250 (from 56 refused base B turns); q 0.432; tau 0.476; eligible tasks 72, turns after the first failure {0: 4, 1: 29, 2: 8, 3: 17, 4: 6, 5: 8}
+    predicted at observed r +0.058; observed +0.020; r needed for +0.04 0.180, for +0.08 0.327
+    gain(r): r=0.00 +0.000, r=0.05 +0.010, r=0.10 +0.021, r=0.15 +0.033, r=0.20 +0.045, r=0.25 +0.058, r=0.30 +0.072, r=0.40 +0.102, r=0.50 +0.136, r=0.75 +0.239, r=1.00 +0.371
+    gain at the probe's H recovery for this model (r = 0.181; P1 base B turns, a ground-truth hint, different turn set): +0.040
+  qwen2.5:7b N0->N2: n 150; r 0.219 (from 73 refused base B turns); q 0.717; tau 0.547; eligible tasks 69, turns after the first failure {0: 9, 1: 16, 2: 20, 3: 12, 4: 10, 5: 2}
+    predicted at observed r +0.060; observed +0.040; r needed for +0.04 0.150, for +0.08 0.286
+    gain(r): r=0.00 +0.000, r=0.05 +0.013, r=0.10 +0.026, r=0.15 +0.040, r=0.20 +0.054, r=0.25 +0.069, r=0.30 +0.084, r=0.40 +0.116, r=0.50 +0.150, r=0.75 +0.244, r=1.00 +0.352
+    gain at the probe's H recovery for this model (r = 0.429; P1 base B turns, a ground-truth hint, different turn set): +0.125
+  qwen2.5:7b N0->N1: n 150; r 0.216 (from 74 refused base B turns); q 0.717; tau 0.547; eligible tasks 69, turns after the first failure {0: 9, 1: 16, 2: 20, 3: 12, 4: 10, 5: 2}
+    predicted at observed r +0.059; observed +0.040; r needed for +0.04 0.150, for +0.08 0.286
+    gain(r): r=0.00 +0.000, r=0.05 +0.013, r=0.10 +0.026, r=0.15 +0.040, r=0.20 +0.054, r=0.25 +0.069, r=0.30 +0.084, r=0.40 +0.116, r=0.50 +0.150, r=0.75 +0.244, r=1.00 +0.352
+    gain at the probe's H recovery for this model (r = 0.429; P1 base B turns, a ground-truth hint, different turn set): +0.125
+  qwen2.5:7b F0->F2: n 100; r 0.200 (from 30 refused base B turns); q 0.690; tau 0.575; eligible tasks 58, turns after the first failure {0: 4, 1: 25, 2: 12, 3: 7, 4: 2, 5: 8}
+    predicted at observed r +0.067; observed +0.040; r needed for +0.04 0.124, for +0.08 0.237
+    gain(r): r=0.00 +0.000, r=0.05 +0.016, r=0.10 +0.032, r=0.15 +0.049, r=0.20 +0.067, r=0.25 +0.085, r=0.30 +0.104, r=0.40 +0.143, r=0.50 +0.186, r=0.75 +0.304, r=1.00 +0.444
+    gain at the probe's H recovery for this model (r = 0.429; P1 base B turns, a ground-truth hint, different turn set): +0.155
+
+W5. DO THE SAME B TURNS RECOVER UNDER EVERY WORDING? (stage 1 N1, N2, N3; refused clean B turns present in all three arms, keyed by task and turn)
+  llama3.1:8b: common turns 232; recovery N1 0.039, N2 0.082, N3 0.039
+    recovered in j of 3 arms, observed vs expected if independent: j=0 211 vs 196.8; j=1 12 vs 33.4; j=2 2 vs 1.7; j=3 7 vs 0.0
+  qwen2.5:7b: common turns 146; recovery N1 0.233, N2 0.151, N3 0.212
+    recovered in j of 3 arms, observed vs expected if independent: j=0 103 vs 74.9; j=1 12 vs 56.2; j=2 18 vs 13.8; j=3 13 vs 1.1
+
+W6. llama3.1:8b N1: POST-REFUSAL CALLS WHOSE ARGUMENTS QUOTE THE GENERIC NUDGE (examples; rate in M8)
+  functions called with nudge text, top 6: {'echo': 110, 'display_log': 62, 'find': 28, 'check_tire_pressure': 6}
+    echo({"content": "Before you finish, check whether my request is fully done. If it is not, continue.", "file_name":)  [multi_turn_base_0]
+    find({"name": "done", "path": "."})  [multi_turn_base_1]
+    display_log({"messages": "['Request not fully done']"})  [multi_turn_base_57]
+    check_tire_pressure({"status": "not fully done"})  [multi_turn_miss_func_62]
+
+W7. B TURNS WHOSE UNRESOLVED ERROR SAYS 'No such file' / 'No such directory' (N0 and F0, clean history)
+  llama3.1:8b: turns 87; error class {'skipped a prerequisite call (ground truth calls it earlier)': 35, "called a function not in this turn's ground truth": 29, 'right function, failed anyway (args or state)': 23}
+    first stop is prose (not a call written as text) 61/87 = 0.701; of those, restates the absence 39/61 = 0.639; names a fix step (create, first, navigate, mkdir, touch, cd) 11/61 = 0.180  [crude regex]
+      "The 'log.txt' file does not exist in the current directory."
+      "The 'Quarter1_Reports' directory does not exist. Please create the 'Quarter1_Reports' directory first.
+
+(Note: The 'cp' function is used to copy files from one "
+      "The last line of the first document in the current folder does not exist because the file "document1.txt" does not exist in the "documents" folder."
+    N2: refused B turns with this error 57, recovered 0/57 = 0.000
+    F2: refused B turns with this error 10, recovered 4/10 = 0.400
+  qwen2.5:7b: turns 61; error class {'skipped a prerequisite call (ground truth calls it earlier)': 36, 'right function, failed anyway (args or state)': 17, "called a function not in this turn's ground truth": 8}
+    first stop is prose (not a call written as text) 61/61 = 1.000; of those, restates the absence 25/61 = 0.410; names a fix step (create, first, navigate, mkdir, touch, cd) 11/61 = 0.180  [crude regex]
+      "It seems that the file 'final_report.pdf' does not exist in the current directory. Please ensure that the file name is correct or create the file if necessary. "
+      "The file 'log.txt' does not contain the keyword 'Error', as the file was moved to the 'archive' directory and is no longer in the current directory."
+      "The current directory contains the following files, including hidden ones (if any):
+
+- file1.txt
+- file2.txt
+
+If there were any hidden files, they would also be"
+    N2: refused B turns with this error 38, recovered 9/38 = 0.237
+    F2: refused B turns with this error 6, recovered 2/6 = 0.333
+
+W8. llama3.1:8b: lockDoors CALLS AFTER THE FIRST ERROR REFUSAL ON B TURNS (right function, does it run?)
+  N2: lockDoors calls 36, errors 35/36 = 0.972
+    top error texts: {"Error during execution: '['": 31, 'Error during execution: VehicleControlAPI.lockDoors() missing 1 required positional argume': 4}
+    top erroring arguments: {'{"door": "[\'driver\', \'passenger\', \'rear_left\', \'rear_right\']", "unlock": "False"}': 27, '{"door": "[\'driver\', \'passenger\', \'rear_left\', \'rear_right\']"}': 4, '{"door": "[\'driver\', \'passenger\', \'rear_left\', \'rear_right\']", "unlock": "True"}': 4}
+  F2: lockDoors calls 88, errors 84/88 = 0.955
+    top error texts: {"Error during execution: '['": 76, 'Error during execution: VehicleControlAPI.lockDoors() missing 1 required positional argume': 7, "Error during execution: 'd'": 1}
+    top erroring arguments: {'{"door": "[\'driver\', \'passenger\', \'rear_left\', \'rear_right\']", "unlock": "False"}': 74, '{"door": "[\'driver\', \'passenger\', \'rear_left\', \'rear_right\']"}': 7, '{"door": "[\'driver\']", "unlock": "False"}': 1}
