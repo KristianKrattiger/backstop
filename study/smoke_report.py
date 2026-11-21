@@ -5,6 +5,10 @@
 Reads `<runs>/<model>_<arm>.jsonl` (written by study/smoke.py) and the generator-dev pool (ground truth is used here,
 after the run, never by the loop). All rates print with their counts: n is small. Everything here is exploratory.
 
+Records written by `study/smoke.py --branched` carry `cached_calls`; the report then adds section 11, BRANCHING
+(Amendment 1, P1): cached and fresh calls per arm, the tasks on which all arms made identical calls, quiet tasks (no
+arm refused) whose outcomes disagree (must be 0), and D vs N0 paired outcomes.
+
 Definitions
   fixable turn      a turn that is not stop-correct (continuing can help)
   trigger turn      trigger_at_first_stop: an unresolved tool error at the turn's first stop
@@ -196,6 +200,41 @@ def timing(recs):
 def projected_gpu_hours(mean_s_by_arm, n_tasks):
     """GPU-hours for n_tasks tasks through every arm in `mean_s_by_arm` (seconds per task-arm, serial runs)."""
     return n_tasks * sum(mean_s_by_arm.values()) / 3600
+
+
+def _trajectory(rec):
+    """The executed calls of a run, in order, as (name, args): what the model did, not how the gate judged it."""
+    return [(c["name"], json.dumps(c["args"], sort_keys=True, default=str)) for t in rec["turns"] for c in t["calls"]
+            if c["executed"]]
+
+
+def _paired(by_task, a, b, ids):
+    """Paired task outcomes of arm a vs arm b over `ids`: b = a passes and b fails, c = b passes and a fails."""
+    bb = sum(1 for i in ids if by_task[i][a]["task_pass"] and not by_task[i][b]["task_pass"])
+    cc = sum(1 for i in ids if by_task[i][b]["task_pass"] and not by_task[i][a]["task_pass"])
+    return {"b": bb, "c": cc, "n": len(ids), "rate": _ratio(bb + cc, len(ids))}
+
+
+def branching(records):
+    """Amendment 1, P1 (`--branched` runs): per-arm cached and fresh model calls; over tasks with all four arms, the
+    tasks whose arms made identical call trajectories; the quiet tasks (no arm refused) and how many of them have
+    disagreeing outcomes (zero under branching: the arms then share one trajectory); D vs N0 paired outcomes."""
+    A = by_arm(records)
+    cached = {a: sum(r.get("cached_calls") or 0 for r in A[a]) for a in ARMS if a in A}
+    fresh = {a: sum(r.get("fresh_calls") or 0 for r in A[a]) for a in ARMS if a in A}
+    by_task = defaultdict(dict)
+    for r in records:
+        by_task[r["id"]][r["arm"]] = r
+    full = sorted(i for i, v in by_task.items() if all(a in v for a in ARMS))
+    identical = sum(1 for i in full if len({tuple(_trajectory(by_task[i][a])) for a in ARMS}) == 1)
+    refused = {i for i in full if any(t["refusals"] for a in ARMS for t in by_task[i][a]["turns"])}
+    quiet = [i for i in full if i not in refused]
+    quiet_disagree = [i for i in quiet if len({by_task[i][a]["task_pass"] for a in ARMS}) > 1]
+    pair = [i for i in sorted(by_task) if "D" in by_task[i] and "N0" in by_task[i]]
+    return {"cached": cached, "fresh": fresh, "tasks": len(full), "identical": identical, "quiet": len(quiet),
+            "quiet_disagree": len(quiet_disagree), "quiet_disagree_ids": quiet_disagree,
+            "dn0": _paired(by_task, "N0", "D", pair),
+            "dn0_refused": _paired(by_task, "N0", "D", [i for i in pair if i in refused])}
 
 
 # ---- absorbing-failure refit ---------------------------------------------------------------------------------------
@@ -404,6 +443,20 @@ def build_report(records, tasks, model=None):
             P(f"  IMPLIED RECOVERY r NEEDED FOR +{TARGET_GAIN:.2f}: unreachable or undefined with this smoke's data")
     else:
         P("  needs N0 and N2 records")
+
+    if any("cached_calls" in r for r in records):
+        b = branching(records)
+        P("\n11. BRANCHING (Amendment 1, P1: the arms of a task share one response cache)")
+        P("  model calls per arm, cached (served from the shared cache) / fresh (sent to the model): "
+          + "; ".join(f"{a} {b['cached'][a]}/{b['fresh'][a]}" for a in ARMS if a in b["cached"]))
+        P(f"  tasks where all four arms have identical call trajectories (executed calls, in order): "
+          f"{frac(b['identical'], b['tasks'])}")
+        flag = "" if b["quiet_disagree"] == 0 else f"   NONZERO: branching failed ({', '.join(b['quiet_disagree_ids'])})"
+        P(f"  quiet tasks (no arm refused) whose arms disagree on the outcome (must be 0): "
+          f"{b['quiet_disagree']} of {b['quiet']}{flag}")
+        for label, p in (("all tasks", b["dn0"]), ("tasks where some arm refused", b["dn0_refused"])):
+            P(f"  D vs N0, paired task outcomes, {label}: b (N0 pass, D fail) = {p['b']}, c (D pass, N0 fail) = "
+              f"{p['c']}, discordance (b + c) / n = {frac(p['b'] + p['c'], p['n'])}")
     return "\n".join(L) + "\n"
 
 
