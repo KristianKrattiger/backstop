@@ -8,17 +8,17 @@ import copy
 import random
 
 from .families import FAMILIES
+from .mix import PARAMS
 from .schema import content_hash, validate
 
 DROPPED = collections.Counter()  # family name -> tasks dropped for failing validation (or failing to build)
-PLACEHOLDER_PREREQ_P = 0.5  # placeholder; Task 7 replaces _plan with the calibrated MIX
 
 
 def _plan(rng, family):
-    """The single point Task 7 replaces with the calibrated mix: which family, and whether to want a prerequisite.
-    For now a uniform pick over the registered families and a coin flip."""
+    """Which family, and its parameters from gen/mix.py PARAMS. The family pick is uniform over the registered
+    families for now; Task 7 rewrites the PARAMS values and adds the MIX family shares here."""
     name = family if family is not None else rng.choice(sorted(FAMILIES))
-    return name, rng.random() < PLACEHOLDER_PREREQ_P
+    return name, PARAMS.get(name, {})
 
 
 def _merge(dst, patch):
@@ -34,10 +34,10 @@ def generate_task(seed: int, family: str | None = None):
     if family is not None and family not in FAMILIES:
         raise KeyError(family)
     rng = random.Random(seed)
-    name, want_prereq = _plan(rng, family)
+    name, params = _plan(rng, family)
     fam = FAMILIES[name]
     try:
-        specs = fam.make(rng, want_prereq)
+        specs = fam.make(rng, params)
     except Exception:
         DROPPED[name] += 1
         return None
@@ -53,6 +53,7 @@ def generate_task(seed: int, family: str | None = None):
         "set": "gen",
         "family": name,
         "turn_kinds": [sp.kind for sp in specs],
+        "prereq_calls": [sp.prereq_calls for sp in specs],
         "gen_seed": seed,
     }
     task["content_hash"] = content_hash(task)

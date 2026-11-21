@@ -9,19 +9,33 @@ import random
 import subprocess
 import sys
 
+import re
+
 import pytest
 
-from bfcl_env import Env, parse_call_string
+from bfcl_env import Env, parse_call_string, states_equal
 from gen import generate
 from gen.families import FAMILIES
 from gen.generate import generate_task
+from gen.mix import PARAMS
 from gen.schema import TURN_KINDS, TurnSpec, content_hash, validate
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SEEDS = range(200)
 
 
+_NAV_CACHE = {}
+
+
 def _nav_tasks(seeds=SEEDS):
+    """Generated tasks for read-only checks (memoized per seed range; callers must not mutate them)."""
+    key = tuple(seeds)
+    if key not in _NAV_CACHE:
+        _NAV_CACHE[key] = _build_nav(key)
+    return _NAV_CACHE[key]
+
+
+def _build_nav(seeds):
     out = []
     for s in seeds:
         t = generate_task(s, "navigation")
@@ -77,12 +91,12 @@ def test_family_none_is_deterministic_and_registered():
 def test_task_shape():
     t = generate_task(101, "navigation")
     for k in ("id", "involved_classes", "initial_config", "question", "ground_truth", "set", "family",
-              "turn_kinds", "gen_seed", "content_hash"):
+              "turn_kinds", "prereq_calls", "gen_seed", "content_hash"):
         assert k in t
     assert t["id"] == "gen_101" and t["gen_seed"] == 101 and t["set"] == "gen" and t["family"] == "navigation"
     assert t["involved_classes"] == ["GorillaFileSystem"]
     assert 2 <= len(t["question"]) <= 5
-    assert len(t["question"]) == len(t["ground_truth"]) == len(t["turn_kinds"])
+    assert len(t["question"]) == len(t["ground_truth"]) == len(t["turn_kinds"]) == len(t["prereq_calls"])
     for turn in t["question"]:
         assert len(turn) == 1 and turn[0]["role"] == "user" and turn[0]["content"]
     assert all(k in TURN_KINDS for k in t["turn_kinds"])
@@ -132,6 +146,7 @@ def test_validate_accepts_stop_correct_turn_with_empty_ground_truth():
     t["question"].append([{"role": "user", "content": "Thanks, that is all."}])
     t["ground_truth"].append([])
     t["turn_kinds"].append("stop_correct")
+    t["prereq_calls"].append(0)
     assert validate(t) == (True, "")
 
 
@@ -140,33 +155,81 @@ def test_validate_rejects_prereq_turn_whose_first_call_is_not_needed():
     t["question"].append([{"role": "user", "content": "Show me the working directory."}])
     t["ground_truth"].append(["pwd()", "pwd()"])
     t["turn_kinds"].append("fixable_prereq")
+    t["prereq_calls"].append(1)
     ok, why = validate(t)
     assert not ok
 
 
+def _synthetic(npre):
+    """root/a/b/f.txt plus a decoy root/b: the turn cd a, cd b, cat f has a 2-call prerequisite."""
+    fs = {"root": {"u": {"type": "directory", "contents": {
+        "a": {"type": "directory", "contents": {"b": {"type": "directory", "contents": {
+            "f.txt": {"type": "file", "content": "hello"}}}}},
+        "b": {"type": "directory", "contents": {}}}}}}
+    return {"id": "x", "involved_classes": ["GorillaFileSystem"], "initial_config": {"GorillaFileSystem": fs},
+            "question": [[{"role": "user", "content": "Show me 'f.txt' in 'b' inside 'a'."}]],
+            "ground_truth": [["cd(folder='a')", "cd(folder='b')", "cat(file_name='f.txt')"]],
+            "set": "gen", "family": "navigation", "turn_kinds": ["fixable_prereq"], "prereq_calls": [npre],
+            "gen_seed": 0}
+
+
+def test_validate_skips_exactly_the_prereq_calls():
+    assert validate(_synthetic(2)) == (True, "")
+    assert not validate(_synthetic(1))[0]  # skipping only cd a: cd b reaches the decoy and nothing changes
+    assert not validate(_synthetic(3))[0]  # no call left after the prerequisite
+    assert not validate(_synthetic(0))[0]  # a prereq turn needs at least one prerequisite call
+
+
+def test_validate_rejects_bad_prereq_calls():
+    t = generate_task(101, "navigation")
+    t["prereq_calls"] = t["prereq_calls"][:-1]
+    assert not validate(t)[0]
+    t = generate_task(101, "navigation")
+    i = t["turn_kinds"].index("plain")
+    t["prereq_calls"][i] = 1
+    assert not validate(t)[0]
+
+
 # --- prerequisite turns ------------------------------------------------------------------------------------
 
-def test_want_prereq_controls_prereq_turns():
+def test_prereq_rate_param_controls_kinds():
     fam = FAMILIES["navigation"]
+    never = dict(PARAMS["navigation"], prereq_turn_rate=0.0)
+    always = dict(PARAMS["navigation"], prereq_turn_rate=1.0)
     for s in range(100):
-        with_p = fam.make(random.Random(s), True)
-        without = fam.make(random.Random(s), False)
-        assert any(sp.kind == "fixable_prereq" for sp in with_p)
-        assert all(sp.kind == "plain" for sp in without)
-        assert all(isinstance(sp, TurnSpec) for sp in with_p + without)
+        a, b = fam.make(random.Random(s), never), fam.make(random.Random(s), always)
+        assert all(sp.kind == "plain" and sp.prereq_calls == 0 for sp in a)
+        assert all(sp.kind == "fixable_prereq" and sp.prereq_calls >= 1 for sp in b)
+        assert all(isinstance(sp, TurnSpec) for sp in a + b)
+
+
+def test_realized_prereq_rate_matches_param():
+    kinds = [k for s in range(3000) for k in generate_task(s, "navigation")["turn_kinds"]]
+    rate = kinds.count("fixable_prereq") / len(kinds)
+    assert abs(rate - PARAMS["navigation"]["prereq_turn_rate"]) <= 0.03, rate
 
 
 def test_prereq_turn_needs_prior_call():
-    seen = 0
+    seen = silent = 0
     for t in _nav_tasks():
         for ti in _prereq_turns(t):
-            gt = t["ground_truth"][ti]
-            assert len(gt) >= 2 and parse_call_string(gt[0])[0] == "cd"
+            gt, npre = t["ground_truth"][ti], t["prereq_calls"][ti]
+            assert 1 <= npre < len(gt)
+            assert all(parse_call_string(s)[0] == "cd" for s in gt[:npre])
+            assert parse_call_string(gt[npre])[0] != "cd"
             env = _env_at(t, ti)
-            r = env.call_string(gt[1])
-            assert r.is_error, (t["id"], ti, gt, r.text)
-            seen += 1
-    assert seen >= 50
+            r = env.call_string(gt[npre])
+            if parse_call_string(gt[npre])[0] in ("touch", "mkdir"):
+                # creating in the wrong folder succeeds; the prerequisite shows in the end state instead
+                for s in gt[npre + 1:]:
+                    env.call_string(s)
+                full = _env_at(t, ti + 1)
+                assert not states_equal(env, full)[0], (t["id"], ti, gt)
+                silent += 1
+            else:
+                assert r.is_error, (t["id"], ti, gt, r.text)
+                seen += 1
+    assert seen >= 50 and silent >= 5
 
 
 def test_plain_turns_have_no_cd():
@@ -185,29 +248,36 @@ def _target_name(call):
 
 
 def test_prereq_target_is_inferable_or_discoverable():
-    """The folder the cd chain leads to is named in the user text, or the target can be found with a listing call
-    (find from the current directory), as in BFCL: never knowledge the model cannot get."""
-    named = found = 0
+    """As in BFCL, never knowledge the model cannot get. If the cd chain climbs with '..', every folder below the climb
+    and the target folder are named in the user text. If it does not climb, the target folder is named, or
+    `find` from the current directory shows the target's path; either way it lies under the current directory."""
+    named = found = climbed = 0
     for t in _nav_tasks():
         for ti in _prereq_turns(t):
-            gt = t["ground_truth"][ti]
+            gt, npre = t["ground_truth"][ti], t["prereq_calls"][ti]
             text = t["question"][ti][0]["content"]
-            cds = [parse_call_string(s)[2]["folder"] for s in gt if parse_call_string(s)[0] == "cd"]
-            target = next(_target_name(s) for s in gt if parse_call_string(s)[0] != "cd")
+            cds = [parse_call_string(s)[2]["folder"] for s in gt[:npre]]
             walk = _env_at(t, ti)
             for f in cds:
                 walk.call("cd", {"folder": f})
             folder = json.loads(walk.call("pwd").text)["current_working_directory"].rstrip("/").split("/")[-1]
-            if f"'{folder}'" in text:
-                named += 1
+            if ".." in cds:
+                for f in [x for x in cds if x != ".."] + [folder]:
+                    assert f"'{f}'" in text, (t["id"], ti, f, text)
+                climbed += 1
                 continue
             env = _env_at(t, ti)
+            if f"'{folder}'" in text:
+                r = env.call("find", {"path": ".", "name": folder})
+                assert any(m.endswith("/" + folder) for m in json.loads(r.text)["matches"]), (t["id"], ti)
+                named += 1
+                continue
+            target = _target_name(gt[npre])
             r = env.call("find", {"path": ".", "name": target})
             matches = json.loads(r.text)["matches"]
             assert any(m.endswith("/" + target) and f"/{folder}/" in m for m in matches), (t["id"], ti, text)
-            assert ".." not in cds
             found += 1
-    assert named > 0 and found > 0
+    assert named > 0 and found > 0 and climbed > 0
 
 
 def test_at_least_three_phrasings_per_intent():
@@ -222,7 +292,7 @@ class _Broken:
     name = "broken"
     apps = ("GorillaFileSystem",)
 
-    def make(self, rng, want_prereq):
+    def make(self, rng, params):
         cfg = {"GorillaFileSystem": {"root": {"alex": {"type": "directory", "contents": {}}}}}
         return [TurnSpec(cfg, "Show me 'nope.txt'.", ["cat(file_name='nope.txt')"], "plain"),
                 TurnSpec({}, "And count its lines.", ["wc(file_name='nope.txt',mode='l')"], "plain")]
@@ -242,6 +312,52 @@ def test_broken_family_is_not_registered():
 def test_unknown_family_raises():
     with pytest.raises(KeyError):
         generate_task(1, "no_such_family")
+
+
+# --- turn kind is not readable off the wording ------------------------------------------------------------
+
+_LOC = re.compile(r" (?:in|inside|that lives in|over in) (?:the |my )?'([^']+)'")
+_REVIEWER = (" in the '", " inside my '", " that lives in '", " over in '")
+
+
+def _folder_names(t):
+    out = set()
+
+    def walk(d):
+        for k, v in d.items():
+            if v["type"] == "directory":
+                out.add(k)
+                walk(v["contents"])
+    walk(t["initial_config"]["GorillaFileSystem"]["root"])
+    for gt in t["ground_truth"]:
+        for s in gt:
+            name, _, kw = parse_call_string(s)
+            if name == "mkdir":
+                out.add(kw["dir_name"])
+    return out
+
+
+def test_turn_kind_not_trivially_separable():
+    """With the placeholder params, simple wording rules classify turn kind with accuracy <= 0.85 (either
+    orientation): the location-phrase rule (the reviewer's literal phrases, and a stronger variant that checks the
+    quoted name is a folder), "contains a quoted folder name", and "says here / current directory"."""
+    from gen.families.navigation import LOC_FOUND
+    rows = []
+    for s in range(1000):
+        t = generate_task(s, "navigation")
+        folders = _folder_names(t)
+        for q, k in zip(t["question"], t["turn_kinds"]):
+            x = q[0]["content"]
+            found = any(p in x for p in LOC_FOUND)
+            rows.append((k == "fixable_prereq",
+                         any(p in x for p in _REVIEWER) or found,
+                         any(m in folders for m in _LOC.findall(x)) or found,
+                         any(m in folders for m in re.findall(r"'([^']+)'", x)),
+                         bool(re.search(r"\bhere\b|current directory", x))))
+    assert len(rows) >= 2000
+    for i in range(1, 5):
+        acc = sum(r[0] == r[i] for r in rows) / len(rows)
+        assert max(acc, 1 - acc) <= 0.85, (i, acc)
 
 
 # --- no label leak -----------------------------------------------------------------------------------------

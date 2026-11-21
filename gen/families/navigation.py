@@ -2,16 +2,21 @@
 `cd` must come first (BFCL's commonest prerequisite). gen/*: frozen at registration; exploratory until then.
 
 The family builds a directory tree from the rng (at most two folder levels under the user's root, as BFCL's
-scenario docs ask), then writes 2-5 turns. It tracks its own model of the tree and the current directory so each
-turn's ground truth runs from the state the previous turns left.
+scenario docs ask), then writes the turns. It keeps its own model of the tree and the current directory, so each
+turn's ground truth runs from the state the previous turns left. Every number that shapes the distribution comes
+from `params` (gen/mix.py PARAMS["navigation"], placeholders until Task 7).
 
-- plain turn: the file it touches is in the current directory, or it creates something there; no `cd`.
-- fixable_prereq turn: the target file is in another folder, reached by a chain of single-level `cd` calls (BFCL's
-  cd takes one level at a time). The folder is named in the user text, as BFCL usually does; or, when the target lies
-  under the current directory, the text says only that it is somewhere below, and `find` from the current
-  directory shows its path. A chain that climbs with '..' always names the folder, and climbs at most once (with
-  two climbs, skipping the first `cd` would leave the second one succeeding). Only operations on an existing item
-  are used, so skipping the first `cd` makes the next call error.
+Each turn is a prerequisite turn with probability `prereq_turn_rate`, provided a target exists; otherwise it is
+plain.
+- plain turn: acts on a file in the current directory or creates something there; no `cd`. Sometimes it names the
+  current folder (`plain_names_folder_rate`); copy/move name the folder beside the file; "here" wording is allowed.
+- fixable_prereq turn: the target is in another folder, reached by single-level `cd` calls (prereq_calls = their
+  number). It either acts on an existing file there (skipping the cds makes that call error), or creates something
+  there (skipping the cds puts it in the wrong place: no error, wrong state). The text names the folder, and when
+  the chain climbs with '..', every folder below the climb, so the path can be inferred. Or, only for an existing
+  file under the current directory, it says the file is somewhere below (`unnamed_folder_rate`), and `find` from
+  the current directory shows the path. With a named folder, the user may say outright to go there first
+  (`explicit_nav_rate`). "Here" wording is used only where it is true (the target is under the current directory).
 
 User text is in BFCL's register: a natural request that quotes file and folder names. Each intent has at least
 three phrasings; the rng picks one, along with every slot fill.
@@ -19,10 +24,6 @@ three phrasings; the rng picks one, along with every slot fill.
 from ..schema import TurnSpec
 
 APP = "GorillaFileSystem"
-MIN_TURNS, MAX_TURNS = 2, 5
-# Placeholders until Task 7 fixes the mix from the measured BFCL rates (exploratory, not registered values):
-EXTRA_PREREQ_P = 0.25  # chance that a turn other than the forced one is also a prerequisite turn
-UNNAMED_P = 0.3        # chance that a target under the current directory goes unnamed (find reveals it)
 
 USERS = ["alex", "jamie", "sam", "taylor", "morgan", "riley", "jordan", "casey", "drew", "avery", "quinn", "parker"]
 FOLDERS = ["documents", "projects", "reports", "archive", "notes", "research", "drafts", "data", "backup",
@@ -91,41 +92,54 @@ PHRASINGS = {
     "mkdir": ["Create a new folder called '{new}'{loc}.", "Make a directory named '{new}'{loc}.",
               "Set up a folder '{new}'{loc}."],
 }
-LOC_NAMED = [" in the '{d}' folder", " inside my '{d}' directory", " that lives in '{d}'", " over in '{d}'"]
+NEW_INTENTS = ("create", "create_write", "mkdir")
+EXISTING = ("cat", "grep", "wc", "tail", "sort", "echo", "rename", "copy", "move", "diff")
+# Where a thing is. {D} is a folder phrase from _folder_phrase.
+LOC_NAMED = [" in {D}", " inside {D}", " that lives in {D}", " over in {D}"]
+LOC_NEW = [" in {D}", " inside {D}", " over in {D}"]
 LOC_FOUND = [" somewhere under the current directory", " in one of the folders below this one",
              " tucked away in a subfolder of where we are"]
-LOC_HERE = ["", "", " in the current directory", " here"]
-OPENERS = ["", "", "Next, ", "Now, ", "After that, ", "Also, "]
+LOC_HERE = [" in the current directory", " here"]
+FOLDER_FORMS = ["the '{a}' folder", "my '{a}' directory", "'{a}'"]
+PARENT_FORMS = [" inside '{b}'", " within '{b}'"]
+HERE_BELOW = [" under the current directory", " below here"]
+HERE_AT = [" where we are now", ", the current directory,"]
+NAV = ["Go to {D}.", "Head over to {D} first.", "Please change into {D}.", "Switch to {D}."]
+OPENERS = ["Next, ", "Now, ", "After that, ", "Also, "]
 UNITS = {"l": "lines", "w": "words", "c": "characters"}
-EXISTING = ("cat", "grep", "wc", "tail", "sort", "echo", "rename", "copy", "move", "diff")
 
 
 def _call(name, **kw):
     return f"{name}(" + ",".join(f"{k}={v!r}" for k, v in kw.items()) + ")"
 
 
+def _wchoice(rng, weights, allowed):
+    keys = [k for k in weights if k in allowed and weights[k] > 0]
+    return rng.choices(keys, [weights[k] for k in keys])[0] if keys else None
+
+
 class _Tree:
     """The family's own model of the file tree: a dir is a dict (name -> node), a file is its content string.
     Paths are tuples of folder names below the root."""
 
-    def __init__(self, rng):
-        self.rng = rng
+    def __init__(self, rng, params):
+        self.rng, self.params = rng, params
         self.user = rng.choice(USERS)
         self.root = {}
-        self.names = set()  # every name ever used (files and folders), so new names never collide
+        self.names = set()  # membership only (never iterated): every name used, so new names never collide
         self.cwd = ()
         free = list(FOLDERS)
         rng.shuffle(free)
         self.free_folders = free
-        for _ in range(rng.randint(1, 2)):
+        for _ in range(rng.randint(*params["root_files"])):
             self._new_file(self.root)
-        for _ in range(rng.randint(2, 4)):
+        for _ in range(rng.randint(*params["top_folders"])):
             top = self._new_dir(self.root)
-            for _ in range(rng.randint(1, 3)):
+            for _ in range(rng.randint(*params["files_per_folder"])):
                 self._new_file(top)
-            if rng.random() < 0.5:
+            if rng.random() < params["subfolder_rate"]:
                 sub = self._new_dir(top)
-                for _ in range(rng.randint(0, 2)):
+                for _ in range(rng.randint(*params["subfolder_files"])):
                     self._new_file(sub)
 
     def fresh_file_name(self):
@@ -145,12 +159,9 @@ class _Tree:
         self.names.add(n)
         return n
 
-    def _content(self):
-        return "\n".join(self.rng.sample(SENTENCES, self.rng.randint(2, 4)))
-
     def _new_file(self, d):
         n = self.fresh_file_name()
-        d[n] = self._content()
+        d[n] = "\n".join(self.rng.sample(SENTENCES, self.rng.randint(*self.params["content_lines"])))
         return n
 
     def _new_dir(self, d):
@@ -163,6 +174,9 @@ class _Tree:
         for p in path:
             d = d[p]
         return d
+
+    def cwd_name(self):
+        return self.cwd[-1] if self.cwd else self.user
 
     def folders(self, d=None, path=()):
         """Every folder path, depth first in insertion order (deterministic)."""
@@ -197,18 +211,16 @@ def _words(content):
 
 def _feasible(tree, d, f):
     """Intents that can act on existing file f in dir d. A second file for diff must occur once in the tree."""
-    lines = d[f].splitlines()
-    out = ["cat", "wc", "sort", "echo", "rename"]
+    out = {"cat", "wc", "sort", "echo", "rename"}
     if _words(d[f]):
-        out.append("grep")
-    if len(lines) >= 2:
-        out.append("tail")
+        out.add("grep")
+    if len(d[f].splitlines()) >= 2:
+        out.add("tail")
     if any(f not in d[s] for s in _subdirs(d)):
-        out += ["copy", "move"]
-    others = [g for g in _files(d) if g != f and tree.name_count(g) == 1]
-    if others:
-        out.append("diff")
-    return [i for i in EXISTING if i in out]
+        out |= {"copy", "move"}
+    if any(g != f and tree.name_count(g) == 1 for g in _files(d)):
+        out.add("diff")
+    return out
 
 
 def _existing_op(tree, rng, d, f, intent, loc):
@@ -256,12 +268,39 @@ def _existing_op(tree, rng, d, f, intent, loc):
     return slots, calls
 
 
-def _text(rng, intent, slots, ti):
-    t = rng.choice(PHRASINGS[intent]).format(**slots)
-    opener = rng.choice(OPENERS) if ti > 0 else ""
-    if opener and not (t.startswith("I ") or t.startswith("I'")):
-        t = t[0].lower() + t[1:]
-    return opener + t
+def _new_op(tree, rng, d, intent, loc):
+    """Text slots and ground-truth calls for creating something in dir d; updates the tree."""
+    if intent == "mkdir":
+        new = tree.fresh_folder_name()
+        d[new] = {}
+        return {"new": new, "loc": loc}, [_call("mkdir", dir_name=new)]
+    new = tree.fresh_file_name()
+    if intent == "create":
+        d[new] = ""
+        return {"new": new, "loc": loc}, [_call("touch", file_name=new)]
+    c = rng.choice(WRITE_TEXTS)
+    d[new] = c
+    return {"new": new, "loc": loc, "c": c}, [_call("touch", file_name=new), _call("echo", content=c, file_name=new)]
+
+
+def _sentence(rng, intent, slots):
+    return rng.choice(PHRASINGS[intent]).format(**slots)
+
+
+def _with_opener(rng, params, text, ti):
+    if ti == 0 or rng.random() >= params["opener_rate"]:
+        return text
+    if not (text.startswith("I ") or text.startswith("I'")):
+        text = text[0].lower() + text[1:]
+    return rng.choice(OPENERS) + text
+
+
+def _folder_phrase(rng, names):
+    """A noun phrase naming the innermost folder of `names` (outermost first) and each parent above it."""
+    out = rng.choice(FOLDER_FORMS).format(a=names[-1])
+    for b in reversed(names[:-1]):
+        out += rng.choice(PARENT_FORMS).format(b=b)
+    return out
 
 
 def _cd_chain(src, dst):
@@ -271,86 +310,96 @@ def _cd_chain(src, dst):
     return [".."] * (len(src) - c) + list(dst[c:])
 
 
-def _plain_turn(tree, rng, ti):
+def _plain_turn(tree, rng, params, ti):
     d = tree.dir(tree.cwd)
     files = _files(d)
-    intents = ["create", "create_write", "mkdir"]
-    if files:
-        intents = ["existing"] * 3 + intents  # mostly act on a file that is already there
-    pick = rng.choice(intents)
-    loc = rng.choice(LOC_HERE)
-    if pick == "existing":
+    use_existing = bool(files) and _wchoice(rng, dict(zip(("existing", "new"), params["existing_vs_new"])),
+                                            {"existing", "new"}) == "existing"
+    if rng.random() < params["plain_names_folder_rate"]:
+        D = _folder_phrase(rng, [tree.cwd_name()])
+        if rng.random() < params["here_phrase_rate"]:
+            D += rng.choice(HERE_AT)
+        loc = rng.choice(LOC_NAMED if use_existing else LOC_NEW).format(D=D)
+    elif rng.random() < params["here_phrase_rate"]:
+        loc = rng.choice(LOC_HERE)
+    else:
+        loc = ""
+    if use_existing:
         f = rng.choice(files)
-        intent = rng.choice(_feasible(tree, d, f))
+        intent = _wchoice(rng, params["existing_intent_weights"], _feasible(tree, d, f))
         slots, calls = _existing_op(tree, rng, d, f, intent, loc)
-        return _text(rng, intent, slots, ti), calls
-    if pick == "mkdir":
-        new = tree.fresh_folder_name()
-        d[new] = {}
-        return _text(rng, "mkdir", {"new": new, "loc": loc}, ti), [_call("mkdir", dir_name=new)]
-    new = tree.fresh_file_name()
-    if pick == "create":
-        d[new] = ""
-        return _text(rng, "create", {"new": new, "loc": loc}, ti), [_call("touch", file_name=new)]
-    c = rng.choice(WRITE_TEXTS)
-    d[new] = c
-    return (_text(rng, "create_write", {"new": new, "loc": loc, "c": c}, ti),
-            [_call("touch", file_name=new), _call("echo", content=c, file_name=new)])
+    else:
+        intent = _wchoice(rng, params["new_intent_weights"], set(NEW_INTENTS))
+        slots, calls = _new_op(tree, rng, d, intent, loc)
+    return _with_opener(rng, params, _sentence(rng, intent, slots), ti), calls
 
 
-def _prereq_candidates(tree):
+def _existing_targets(tree):
     here = tree.dir(tree.cwd)
     out = []
     for path in tree.folders():
         if path == tree.cwd or not path:  # files at the root are only used by turns run from the root
             continue
-        if _cd_chain(tree.cwd, path).count("..") > 1:  # with two climbs, skipping the first cd would not error
-            continue
-        d = tree.dir(path)
-        for f in _files(d):
+        for f in _files(tree.dir(path)):
             if f not in here and tree.name_count(f) == 1:
                 out.append((path, f))
     return out
 
 
-def _prereq_turn(tree, rng, ti):
-    cands = _prereq_candidates(tree)
-    if not cands:
+def _prereq_turn(tree, rng, params, ti):
+    """A prerequisite turn, or None if no target exists. Returns (text, calls, number of cd calls)."""
+    existing = _existing_targets(tree)
+    new_dirs = [p for p in tree.folders() if p and p != tree.cwd]
+    pick = _wchoice(rng, dict(zip(("existing", "new"), params["existing_vs_new"])), {"existing", "new"})
+    if pick == "existing" and not existing:
+        pick = "new"
+    if pick == "new" and not new_dirs:
         return None
-    path, f = rng.choice(cands)
+    if pick == "existing":
+        path, f = rng.choice(existing)
+    else:
+        path, f = rng.choice(new_dirs), None
     chain = _cd_chain(tree.cwd, path)
+    climbs = ".." in chain
+    named = ([x for x in chain if x != ".."] or [path[-1]]) if climbs else [path[-1]]
     d = tree.dir(path)
-    under = path[:len(tree.cwd)] == tree.cwd
-    if under and rng.random() < UNNAMED_P:
+    explicit = False
+    if pick == "existing" and not climbs and rng.random() < params["unnamed_folder_rate"]:
         loc = rng.choice(LOC_FOUND)
     else:
-        loc = rng.choice(LOC_NAMED).format(d=path[-1])
-    intent = rng.choice(_feasible(tree, d, f))
-    slots, calls = _existing_op(tree, rng, d, f, intent, loc)
+        D = _folder_phrase(rng, named)
+        if not climbs and rng.random() < params["here_phrase_rate"]:
+            D += rng.choice(HERE_BELOW)
+        explicit = rng.random() < params["explicit_nav_rate"]
+        loc = "" if explicit else rng.choice(LOC_NAMED if pick == "existing" else LOC_NEW).format(D=D)
+    if pick == "existing":
+        intent = _wchoice(rng, params["existing_intent_weights"], _feasible(tree, d, f))
+        slots, calls = _existing_op(tree, rng, d, f, intent, loc)
+    else:
+        intent = _wchoice(rng, params["new_intent_weights"], set(NEW_INTENTS))
+        slots, calls = _new_op(tree, rng, d, intent, loc)
+    text = _sentence(rng, intent, slots)
+    if explicit:
+        text = rng.choice(NAV).format(D=D) + " " + text
     tree.cwd = path
-    return _text(rng, intent, slots, ti), [_call("cd", folder=x) for x in chain] + calls
+    return _with_opener(rng, params, text, ti), [_call("cd", folder=x) for x in chain] + calls, len(chain)
 
 
 class Navigation:
     name = "navigation"
     apps = (APP,)
 
-    def make(self, rng, want_prereq):
-        tree = _Tree(rng)
+    def make(self, rng, params):
+        tree = _Tree(rng, params)
         cfg = tree.config()
-        n = rng.randint(MIN_TURNS, MAX_TURNS)
-        forced = rng.randrange(n) if want_prereq else None
-        specs, owed = [], False
-        for ti in range(n):
-            want = want_prereq and (ti == forced or owed or rng.random() < EXTRA_PREREQ_P)
-            turn = _prereq_turn(tree, rng, ti) if want else None
-            if want and turn is None and (ti == forced or owed):
-                owed = True  # no target this turn: owe the forced prerequisite turn to a later one
-            elif turn is not None:
-                owed = False
-            kind = "fixable_prereq" if turn is not None else "plain"
-            text, calls = turn if turn is not None else _plain_turn(tree, rng, ti)
-            specs.append(TurnSpec(cfg if ti == 0 else {}, text, calls, kind))
-        if owed:
-            raise RuntimeError("navigation: no prerequisite target was available")
+        specs = []
+        for ti in range(rng.randint(*params["turns"])):
+            turn = _prereq_turn(tree, rng, params, ti) if rng.random() < params["prereq_turn_rate"] else None
+            patch = cfg if ti == 0 else {}
+            if turn is not None:
+                text, calls, n_pre = turn
+                specs.append(TurnSpec(patch, text, calls, "fixable_prereq", n_pre))
+            else:
+                text, calls = _plain_turn(tree, rng, params, ti)
+                specs.append(TurnSpec(patch, text, calls, "plain", 0))
         return specs
