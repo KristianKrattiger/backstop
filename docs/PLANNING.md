@@ -1,6 +1,7 @@
 # backstop-diagnosis: planning notes
 
-Started 2026-11-21. This file is the running record of what is known, what has been decided and by
+Started 2026-11-21. Status: exploratory recon only; no confirmatory work has begun, and nothing here
+is a registered result. This file is the running record of what is known, what has been decided and by
 whom, and what is still open. It is not the design doc; that is
 `docs/superpowers/specs/2026-11-21-diagnosis-test-design.md`. The format follows backstop's
 `docs/PLANNING.md`.
@@ -18,6 +19,9 @@ This project asks the one remaining question: can a diagnosis built only from ar
 tool schemas, never ground truth) get a diagnosis-limited model's recovery high enough to matter?
 
 ## Decisions
+
+Note: spec section 4 lists three owner decisions (approach C, models, outcomes). The other two owner rows
+(design approval, own repo and Orca workspace) come from the 2026-11-21 session.
 
 | Date | Decision | Whose |
 |---|---|---|
