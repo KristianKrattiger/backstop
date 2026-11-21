@@ -278,6 +278,11 @@ def test_prereq_rate_param_controls_kinds():
 
 # --- turn kind is not readable off the wording -------------------------------------------------------------
 
+def _folders():
+    from gen.families import multi_call
+    return multi_call.FOLDERS
+
+
 def _cities():
     from gen.families import conversion
     return sorted(set(conversion.ZIPS) | set(conversion.AIRPORTS))
@@ -295,6 +300,9 @@ SEPARABILITY_RULES = {
         "says first / before": lambda x: bool(re.search(r"\bfirst\b|before", x, re.I)),
         "start or cruise without lock / brake": lambda x: bool(re.search(r"engine|cruise", x, re.I))
         and not re.search(r"lock|brake", x, re.I),
+        "engine / account action without lock, brake or login words": lambda x: bool(re.search(
+            r"engine|cruise|buy|purchase|shares|deposit|fund|account info|account details|balance and info|Pull up|"
+            r"Remove|Take|drop", x, re.I)) and not re.search(r"Lock|lock|brake|Log me in|Sign in to my|log into", x),
     },
     "id_chains": {
         "named-thing phrase": lambda x: bool(re.search(
@@ -320,8 +328,26 @@ SEPARABILITY_RULES = {
         "action verb and any of the three": lambda x: bool(re.search(
             r"Add|Put|fill|Book|Reserve|book|budget|Cap|far|distance", x))
         and ("liter" in x or any(c in x for c in _cities()) or bool(re.search(_CUR, x))),
+        "raw form without the converting phrase": lambda x: bool(
+            ("liter" in x and not re.search(r"gallons is|Convert|in gallons", x))
+            or (any(c in x for c in _cities()) and not re.search(r"zipcode|airport", x))
+            or (re.search(_CUR, x) and not re.search(r"USD to|US dollars in|worth in", x))),
+    },
+    "stop_correct": {
+        "starts with a write / ask verb": lambda x: bool(re.search(
+            r"^(Next, |Now, |After that, |Also, )?(My travel access token is '\d+'[^.]*\. )?(create|make|delete|"
+            r"remove|get rid|turn|switch|put|engage|set|add|start|open|file|send|message|tell|follow|cap|route|take|"
+            r"deposit|write|drop|share|i need|i want|what's the average|work out the mean|average|what's the log|"
+            r"compute the base|find log)", x, re.I)),
+        "no quoted value and no number": lambda x: not re.search(r"'[^']+'|\d", x),
+        "says for me / some / my friend": lambda x: bool(re.search(r"for me|some|friend|sister|dentist|recent|"
+                                                                   r"latest|new support", x, re.I)),
     },
     "multi_call": {
+        "folder lead naming a folder word, or engine / cruise": lambda x: bool(
+            re.search(r"(In the|Over in|Inside my) '(%s)'" % "|".join(_folders()), x) or re.search(r"engine|cruise", x, re.I)),
+        "first clause is start / cruise": lambda x: bool(re.search(
+            r"^(?:(?:Next|Now|After that|Also), )?(?:start|get the engine|fire up|turn on cruise|set cruise|cruise)", x, re.I)),
         "named-folder lead": lambda x: bool(re.search(r"In the '|Over in '|Inside my '", x)),
         "engine / cruise word": lambda x: bool(re.search(r"engine|cruise", x, re.I)),
         "either": lambda x: bool(re.search(r"In the '|Over in '|Inside my '|engine|cruise", x, re.I)),
@@ -330,11 +356,13 @@ SEPARABILITY_RULES = {
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("fam", WITH_PREREQ)
+@pytest.mark.parametrize("fam", WITH_PREREQ + ["stop_correct"])
 def test_turn_kind_not_trivially_separable(fam):
     """Simple phrase / named-entity rules picked for each family's own cues classify turn kind with accuracy <= 0.85
-    (either orientation), at the current PARAMS, over 1,000 seeds."""
-    rows = [(k == "fixable_prereq", _text(q)) for t in _valid(fam, range(1000, 2000))
+    (either orientation), at the current PARAMS, over 1,000 seeds. For stop_correct the kind is stop_correct vs
+    plain; elsewhere fixable_prereq vs the rest."""
+    target = "stop_correct" if fam == "stop_correct" else "fixable_prereq"
+    rows = [(k == target, _text(q)) for t in _valid(fam, range(1000, 2000))
             for q, k in zip(t["question"], t["turn_kinds"]) if q]
     assert len(rows) >= 2000
     for name, rule in SEPARABILITY_RULES[fam].items():
@@ -355,3 +383,103 @@ def test_no_family_leaks_labels_into_prompts():
                     low = m["content"].lower()
                     for b in banned:
                         assert b.lower() not in low, (t["id"], b, m["content"])
+
+
+# --- review fixes (2026-11-21) -----------------------------------------------------------------------------
+
+def test_conversion_codes_are_linked_before_use():
+    """A zipcode or airport code in a conversion call is either in this turn's text, or its city was paired with it
+    before the call: by a lookup result (earlier, or earlier in the turn) or by user text that names both. World
+    knowledge (Tokyo is HND) does not count."""
+    from gen.families.conversion import AIRPORTS, ZIPS
+    code_city = {**{v: k for k, v in ZIPS.items()}, **{v: k for k, v in AIRPORTS.items()}}
+    for t in _valid("conversion", range(1000, 1300)):
+        linked = set()
+        for i, gt in enumerate(t["ground_truth"]):
+            text = _text(t["question"][i])
+            for s in gt:
+                name, _, kw = parse_call_string(s)
+                if name in ("get_zipcode_based_on_city", "get_nearest_airport_by_city"):
+                    linked.add(kw.get("city", kw.get("location")))
+                codes = [kw[k] for k in ("cityA", "cityB", "travel_from", "travel_to") if k in kw]
+                for c in codes:
+                    city = code_city[c]
+                    paired = any(city in x and c in x for x in map(_text, t["question"][:i + 1]))
+                    assert c in text or city in linked or paired, (t["id"], i, s, text)
+
+
+_CLAUSE_KEYS = {"setHeadlights": "headlights", "adjustClimateControl": "degrees", "fillFuelTank": "gallon",
+                "activateParkingBrake": "parking brake", "check_tire_pressure": "tire", "setCruiseControl": "cruise",
+                "startEngine": "engine", "lockDoors": "lock"}
+
+
+def _clause_pos(text, call_string):
+    name, _, kw = parse_call_string(call_string)
+    if name in ("cd", "pressBrakePedal"):
+        return None
+    if "file_name" in kw:
+        return text.find(f"'{kw['file_name']}'")
+    if name == "set_navigation":
+        return text.find(kw["destination"])
+    key = _CLAUSE_KEYS[name]
+    pos = text.lower().find(key)
+    return pos if pos >= 0 else None  # a start-chain call the user did not ask for by name
+
+
+def test_multi_call_ground_truth_follows_clause_order():
+    """Every multi_call turn's ground truth runs its actions in the order the user asked for them (a start chain
+    right before its own clause), so a model that follows the user's order passes the response check (startEngine's
+    response includes the fuel level)."""
+    checked = 0
+    for t in _valid("multi_call", range(1000, 1300)):
+        for q, gt in zip(t["question"], t["ground_truth"]):
+            text = _text(q)
+            pos = [p for p in (_clause_pos(text, s) for s in gt) if p is not None]
+            assert all(p >= 0 for p in pos) and pos == sorted(pos), (t["id"], text, gt)
+            checked += 1
+    assert checked >= 800
+
+
+def test_stop_correct_logarithm_is_not_answerable_from_memory():
+    from gen.families.stop_correct import LOGS
+    import math
+    for b, v in LOGS:
+        assert abs(math.log(v, b) - round(math.log(v, b))) > 0.05, (b, v)
+    seen = 0
+    for t in _valid("stop_correct", range(1000, 2000)):
+        released = (t.get("missed_function") or {}).values()
+        if any("logarithm" in names for names in released):
+            k = int(next(iter(t["missed_function"])))
+            env = _env_at(t, k)
+            text = env.call_string(t["ground_truth"][k][0]).text  # e.g. "{'result': mpf('3.560852')}"
+            x = float(re.search(r"[-\d.]+(?='\))", text).group())
+            assert abs(x - round(x)) > 0.05, (t["id"], text)
+            seen += 1
+    assert seen > 0
+
+
+def test_no_literal_probabilities_or_choice_lists_in_family_modules():
+    """Structural check that every distribution-shaping number comes from PARAMS: no `rng.random()` compared with a
+    number literal, no `rng.choice` / `rng.sample` over an inline literal list or tuple (an op or variant pick
+    written in place), and no `rng.choices` with literal weights. Wording banks and slot values are named module
+    constants, which this check allows; op and variant picks go through `wchoice` with a PARAMS weight table."""
+    here = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "gen", "families")
+    pats = [r"rng\.random\(\)\s*[<>]=?\s*[0-9.]", r"rng\.(choice|sample)\(\s*[\[(]\s*[\"'0-9(]",
+            r"rng\.choices\([^)]*,\s*\[\s*[0-9]"]
+    for fn in sorted(os.listdir(here)):
+        if not fn.endswith(".py"):
+            continue
+        with open(os.path.join(here, fn), encoding="utf-8") as f:
+            for n, line in enumerate(f, 1):
+                for pat in pats:
+                    assert not re.search(pat, line), (fn, n, line.strip())
+
+
+def test_templates_read_grammatically():
+    bad = re.compile(r"\ba [aeiouAEIOU]|\bon off\b|\ban [b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z]")
+    for fam in ["navigation"] + NEW:
+        seeds = range(0, 200) if fam == "navigation" else range(1000, 1200)
+        for t in _valid(fam, seeds):
+            for turn in t["question"]:
+                for m in turn:
+                    assert not bad.search(m["content"]), (t["id"], m["content"])

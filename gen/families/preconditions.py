@@ -52,7 +52,7 @@ PHRASINGS = {
                "Set cruise control to {s} mph with a {d} meter following distance.",
                "I want to cruise at {s} mph and stay {d} meters behind the next vehicle."],
     "headlights": ["Set the headlights to {m}.", "Switch the headlights to '{m}' mode.",
-                   "Could you put the headlights on {m}?"],
+                   "Could you set the headlights to {m}?"],
     "climate": ["Set the cabin temperature to {t} degrees Celsius.", "Make it {t} degrees Celsius inside the car.",
                 "Adjust the climate control to {t} degrees Celsius."],
     "fuel": ["Add {g} gallons of fuel to the tank.", "Put {g} gallons of gas in the car.",
@@ -77,14 +77,16 @@ PHRASINGS = {
     "unwatch": ["Remove {s} from my watchlist.", "Take {s} off my watchlist.", "I'm done watching {s}; drop it from the list."],
 }
 EXPLICIT = {
-    "engine": ["Make sure every door is locked and the brake is pressed all the way first.",
-               "Lock up and hold the brake down fully before anything else.",
+    "engine": ["Make sure every door is locked and the brake is fully pressed.",
+               "Lock the doors and press the brake all the way down.",
                "Get the doors locked and the brake pedal fully pressed first."],
-    "auth": ["Log in to my trading account first.", "Sign in to trading before you do this.",
-             "You'll need to log me in to trading first."],
+    "auth": ["Log me in to my trading account.", "Sign in to my trading account.",
+             "Log in to trading first."],
 }
 LOGOUT_AFTER = ["Then log me out.", "Sign me out when you're done.", "Log out of trading afterwards."]
 AUTH_OPS = ("buy", "account", "fund", "unwatch")
+FUND_AMOUNTS = (100, 250, 500, 750, 1000, 1500, 2000)  # slot values
+HEADLIGHT_MODES = ("on", "off", "auto")  # the schema's enum
 
 
 class _State:
@@ -99,7 +101,7 @@ class _State:
         self.brake_full = ready or rng.random() < params["brake_pressed_rate"]
         self.engine = False
         self.fuel = float(rng.randint(*params["fuel_start"]))
-        self.parking = rng.choice(["engaged", "released"])
+        self.parking = wchoice(rng, params["parking_start_weights"])
         self.user, self.password = rng.choice(USERNAMES), rng.choice(PASSWORDS)
         self.auth = rng.random() < params["initial_logged_in_rate"]
         self.balance = float(rng.randint(*params["balance"]))
@@ -111,9 +113,9 @@ class _State:
         for k in range(rng.randint(*params["open_orders"])):
             oid = rng.randint(10000, 19999)
             s = rng.choice(SYMBOLS)
-            self.orders[oid] = {"id": oid, "order_type": rng.choice(["Buy", "Sell"]), "symbol": s,
+            self.orders[oid] = {"id": oid, "order_type": wchoice(rng, params["order_type_weights"]), "symbol": s,
                                 "price": PRICES[s], "amount": rng.randint(1, 20),
-                                "status": rng.choice(["Open", "Pending", "Completed"])}
+                                "status": wchoice(rng, params["order_status_weights"])}
 
     def config(self):
         veh = {"doorStatus": dict(self.doors), "brakePedalStatus": "pressed" if self.brake_full else "released",
@@ -170,7 +172,7 @@ def _auth_op(rng, st, op):
     if op == "account":
         return say(rng, PHRASINGS["account"]), call("get_account_info")
     if op == "fund":
-        x = rng.choice([100, 250, 500, 750, 1000, 1500, 2000])
+        x = rng.choice(FUND_AMOUNTS)
         st.balance += x
         return say(rng, PHRASINGS["fund"], x=x), call("fund_account", amount=x)
     s = rng.choice(st.watch)
@@ -249,7 +251,7 @@ def _plain_turn(rng, params, st, owed=0):
         feas |= {"auth_op"}
     op = wchoice(rng, params["plain_op_weights"], feas)
     if op == "headlights":
-        m = rng.choice(["on", "off", "auto"])
+        m = rng.choice(HEADLIGHT_MODES)
         return say(rng, PHRASINGS["headlights"], m=m), [call("setHeadlights", mode=m)]
     if op == "climate":
         t = rng.randint(16, 28)

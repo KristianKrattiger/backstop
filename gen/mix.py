@@ -32,7 +32,7 @@ PARAMS = {
     "preconditions": {
         # --- turn kinds and wording (PLACEHOLDER) ---
         "prereq_turn_rate": 0.3,          # per turn: chance the turn needs a state set first (if one is available)
-        "explicit_rate": 0.3,             # prereq turn: the user says what to do first
+        "explicit_rate": 0.45,            # prereq turn: the user says what to do first
         "logout_after_rate": 0.4,         # account action (either kind): the user also asks to log out after
         "restore_rate": 0.6,              # plain turn with no prerequisite left (engine on, logged in): log out
         "opener_rate": 0.67,
@@ -47,11 +47,14 @@ PARAMS = {
         "door_locked_rate": 0.4,          # otherwise, per door
         "force_unlocked_rate": 0.5,       # not ready but every door drew locked: unlock one door
         "brake_pressed_rate": 0.2,
-        "initial_logged_in_rate": 0.1,
+        "initial_logged_in_rate": 0.3,
         "fuel_start": (5, 30),
         "balance": (5000, 20000),
         "watchlist_size": (1, 3),
         "open_orders": (1, 3),
+        "parking_start_weights": {"engaged": 1, "released": 1},
+        "order_type_weights": {"Buy": 1, "Sell": 1},
+        "order_status_weights": {"Open": 1, "Pending": 1, "Completed": 1},
     },
     "id_chains": {
         # --- turn kinds and wording (PLACEHOLDER) ---
@@ -69,6 +72,11 @@ PARAMS = {
         "cards": (2, 3),
         "bookings": (1, 3),
         "card_book_rate": 0.5,            # a card action books a flight (else asks the balance)
+        "ticket_status_weights": {"Open": 1, "In Progress": 1},
+        "ticket_op_weights": {"close": 1, "resolve": 1, "priority": 1},
+        "message_op_weights": {"send": 1, "delete": 1},
+        "booking_op_weights": {"cancel": 1, "invoice": 1, "support": 1},
+        "travel_prereq_weights": {"booking": 1, "card": 1},
     },
     "read_write": {
         # --- turn kinds and wording (PLACEHOLDER) ---
@@ -97,6 +105,8 @@ PARAMS = {
         "date_words_rate": 0.5,           # a date written in words ("November 5, 2024") rather than YYYY-MM-DD
         "book_rate": 0.4,                 # a flight request books rather than prices
         "fahrenheit_rate": 0.5,           # plain temperature request: in Fahrenheit (else Celsius)
+        "explicit_rate": 0.3,             # prereq turn: the user also names the form the tool needs
+        "both_forms_rate": 0.4,           # plain gallons / zipcodes / codes / USD: the user also gives the raw form
         # --- starting state and task length (PLACEHOLDER) ---
         "turns": (2, 5),
         "fuel_start": (5, 30),
@@ -117,6 +127,7 @@ PARAMS = {
         "turns": (2, 5),
         "vehicle_ready_rate": 0.15,
         "door_locked_rate": 0.4,
+        "parking_start_weights": {"engaged": 1, "released": 1},
         "fuel_start": (5, 30),
         "folders": (2, 4),
         "root_files": (1, 2),
@@ -133,5 +144,12 @@ PARAMS = {
         "plain_before": (0, 2),
         "plain_after": (0, 1),
         "plain_op_split": 0.5,            # each app has two plain requests; chance of the first
+        "plain_write_rate": 0.6,          # a plain turn is a write that needs nothing first (else a read)
+        "write_op_weights": {"touch": 1, "echo": 1, "fuel": 1, "lock": 1, "climate": 1, "nav": 1, "fund": 1,
+                             "buy": 1, "cancel": 1, "close": 1, "priority": 1, "contact": 1, "post": 1, "book": 1,
+                             "sum": 1, "mean": 1},
+        "withheld_weights": {"mkdir": 1, "rm": 1, "setHeadlights": 1, "activateParkingBrake": 1,
+                             "add_to_watchlist": 1, "create_ticket": 1, "send_message": 1, "follow_user": 1,
+                             "set_budget_limit": 1, "logarithm": 1},
     },
 }

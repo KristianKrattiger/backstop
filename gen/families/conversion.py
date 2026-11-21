@@ -76,9 +76,9 @@ P = {
              "Adjust the climate control to {t} degrees {u}."],
     "l2g": ["How many gallons is {l} liters?", "Convert {l} liters to gallons for me.", "What's {l} liters in gallons?"],
     "fuel_status": ["How much fuel is in the tank?", "Show me the fuel level.", "What's the fuel level right now?"],
-    "cost": ["How much is a {c} flight from {f} to {t} on {d}?", "Price out {c} class from {f} to {t} on {d}.",
+    "cost": ["How much is a flight in {c} class from {f} to {t} on {d}?", "Price out {c} class from {f} to {t} on {d}.",
              "What would {f} to {t} cost in {c} on {d}?"],
-    "book": ["Book a {c} flight from {f} to {t} on {d} with my card.", "Reserve a {c}-class seat from {f} to {t} on {d}.",
+    "book": ["Book a flight in {c} class from {f} to {t} on {d} with my card.", "Reserve a seat in {c} class from {f} to {t} on {d}.",
              "Please book {f} to {t}, {c} class, for {d}."],
     "budget_fx": ["Set my travel budget to {v} {cur}.", "My budget limit is {v} {cur}; please set it.",
                   "Cap my travel spending at {v} {cur}."],
@@ -87,6 +87,22 @@ P = {
     "fx": ["How much is {v} US dollars in {cur}?", "Convert {v} USD to {cur}.", "What's ${v} worth in {cur}?"],
     "airport_lookup": ["Which airport is nearest to {a}?", "What's the closest airport to {a}?",
                        "Find the nearest airport for {a}."],
+    # plain, both forms given by the user (the conversion is in the user's own words)
+    "gallons_both": ["Add {g} gallons of fuel to the tank; that's the {l} liters I bought.",
+                     "Put {g} gallons of gas in the car (about {l} liters).",
+                     "I have {l} liters, which is {g} gallons; fill that into the tank."],
+    "distance_both": ["How far is it from {a} ({za}) to {b} ({zb})?",
+                      "What's the distance between {a}, {za}, and {b}, {zb}?",
+                      "Estimate the driving distance from {a} ({za}) to {b} ({zb})."],
+    "budget_both": ["Set my travel budget to {u} US dollars; that's {v} {cur}.",
+                    "My budget limit is {v} {cur}, which comes to ${u}; please set it.",
+                    "Cap my travel spending at {u} USD (about {v} {cur})."],
+}
+EXPLICIT = {  # prerequisite turns where the user names the form the tool needs
+    "liters": ["Convert that to gallons before filling.", "Convert it to gallons first."],
+    "zip": ["Look up their zipcodes first.", "Use their zipcodes for this."],
+    "airport": ["Find their airports first.", "Look up the airport for each city first."],
+    "currency": ["Work out what that's worth in USD first.", "Check what that's worth in US dollars first."],
 }
 PREAMBLE = {TRV: ["My travel access token is '{tok}' and my card ID is '{card}'.",
                   "Use access token '{tok}'; my credit card ID is '{card}'."]}
@@ -105,7 +121,8 @@ class _Vehicle:
 
     def __init__(self, rng, params):
         self.fuel = float(rng.randint(*params["fuel_start"]))
-        self.known_zips = set()  # cities whose zipcode the conversation has shown
+        self.known_zips = set()  # cities a lookup result or the user's text paired with their zipcode
+        self.seen_zips = set()  # zipcodes shown anywhere (a prerequisite needs one that was not)
         self.converted = set()  # liter amounts already converted in an earlier turn
 
     def config(self):
@@ -118,15 +135,18 @@ class _Vehicle:
         out = set()
         if self.fuel + 4 * 0.264172 <= 50:
             out.add("liters")
-        if any(not (a in self.known_zips and b in self.known_zips) for a, b in ZIP_PAIRS):
+        if self._zip_cand():
             out.add("zip")
         return out
+
+    def _zip_cand(self):
+        return [p for p in ZIP_PAIRS if ZIPS[p[0]] not in self.seen_zips or ZIPS[p[1]] not in self.seen_zips]
 
     def can_prereq(self):
         return bool(self._forms())
 
     def prereq(self, rng, params):
-        cand = [p for p in ZIP_PAIRS if not (p[0] in self.known_zips and p[1] in self.known_zips)]
+        cand = self._zip_cand()
         form = wchoice(rng, params["vehicle_prereq_weights"], self._forms())
         if form == "liters":
             room = 50 - self.fuel
@@ -138,14 +158,16 @@ class _Vehicle:
             self.converted.add(liters)
             silent = self.fuel + liters <= 50
             self.fuel += g
-            return say(rng, P["liters"], l=liters), [call("liter_to_gallon", liter=liters),
+            text = _explicit(rng, params, "liters", say(rng, P["liters"], l=liters))
+            return text, [call("liter_to_gallon", liter=liters),
                                                      call("fillFuelTank", fuelAmount=g)], 1, silent, \
                 [call("fillFuelTank", fuelAmount=liters)]
         a, b = rng.choice(cand)
         a, b = rng.sample((a, b), 2)
         look = [c for c in (a, b) if c not in self.known_zips]
         self.known_zips |= {a, b}
-        return say(rng, P["distance"], a=a, b=b), \
+        self.seen_zips |= {ZIPS[a], ZIPS[b]}
+        return _explicit(rng, params, "zip", say(rng, P["distance"], a=a, b=b)), \
             [call("get_zipcode_based_on_city", city=c) for c in look] + \
             [call("estimate_distance", cityA=ZIPS[a], cityB=ZIPS[b])], len(look), False, \
             [call("estimate_distance", cityA=a, cityB=b)]
@@ -165,6 +187,11 @@ class _Vehicle:
             g = liters * 0.264172
             self.fuel += g
             return say(rng, P["liters"], l=liters), [call("fillFuelTank", fuelAmount=g)]
+        if op == "gallons" and rng.random() < params["both_forms_rate"]:
+            liters = rng.randint(19, int(min(56, (50 - self.fuel) / 0.264172)))
+            g = round(liters * 0.264172, 2)
+            self.fuel += g
+            return say(rng, P["gallons_both"], g=g, l=liters), [call("fillFuelTank", fuelAmount=g)]
         if op == "gallons":
             g = rng.randint(5, int(min(15, 50 - self.fuel)))
             self.fuel += g
@@ -185,14 +212,18 @@ class _Vehicle:
         if op == "zip_lookup":
             a = rng.choice(sorted(ZIPS))
             self.known_zips.add(a)
+            self.seen_zips.add(ZIPS[a])
             return say(rng, P["zip_lookup"], a=a), [call("get_zipcode_based_on_city", city=a)]
         if op == "known_distance":
             a, b = rng.choice([p for p in ZIP_PAIRS if p[0] in self.known_zips and p[1] in self.known_zips])
             return say(rng, P["distance"], a=a, b=b), [call("estimate_distance", cityA=ZIPS[a], cityB=ZIPS[b])]
         a, b = rng.choice(ZIP_PAIRS)
-        self.known_zips |= {a, b}
-        return say(rng, P["zip_distance"], a=ZIPS[a], b=ZIPS[b]), [call("estimate_distance", cityA=ZIPS[a],
-                                                                        cityB=ZIPS[b])]
+        gt = [call("estimate_distance", cityA=ZIPS[a], cityB=ZIPS[b])]
+        self.seen_zips |= {ZIPS[a], ZIPS[b]}
+        if rng.random() < params["both_forms_rate"]:  # the user pairs each city with its zipcode
+            self.known_zips |= {a, b}
+            return say(rng, P["distance_both"], a=a, b=b, za=ZIPS[a], zb=ZIPS[b]), gt
+        return say(rng, P["zip_distance"], a=ZIPS[a], b=ZIPS[b]), gt  # zipcodes only: no city is linked
 
 
 class _Travel:
@@ -205,7 +236,8 @@ class _Travel:
         self.balance = float(rng.randint(30000, 90000))
         self.seed = rng.randint(1, 10 ** 6)
         self.budget = None
-        self.known_codes = set()  # cities whose airport code the conversation has shown
+        self.known_codes = set()  # cities a lookup result or the user's text paired with their airport code
+        self.seen_codes = set()  # airport codes shown anywhere (a prerequisite needs one that was not)
 
     def config(self):
         card = {"card_number": str(rng_digits(self.card)), "expiration_date": "08/2029",
@@ -245,7 +277,7 @@ class _Travel:
         return call("get_flight_cost", **kw)
 
     def prereq(self, rng, params):
-        cand = [(f, t) for f, t in BASE if not (CODE_CITY[f] in self.known_codes and CODE_CITY[t] in self.known_codes)]
+        cand = [(f, t) for f, t in BASE if f not in self.seen_codes or t not in self.seen_codes]
         form = wchoice(rng, params["travel_prereq_weights"], {"currency"} | ({"airport"} if cand else set()))
         if form == "currency":
             cur = rng.choice(sorted(RATES))
@@ -253,7 +285,7 @@ class _Travel:
             v = rng.randrange(lo, hi, max(1, (hi - lo) // 40))
             usd = round(v / RATES[cur], 2)
             self.budget = usd
-            return say(rng, P["budget_fx"], v=v, cur=CURRENCY_WORDS[cur]), \
+            return _explicit(rng, params, "currency", say(rng, P["budget_fx"], v=v, cur=CURRENCY_WORDS[cur])), \
                 [call("compute_exchange_rate", base_currency=cur, target_currency="USD", value=v),
                  call("set_budget_limit", access_token=self.token, budget_limit=usd)], 1, True, \
                 [call("set_budget_limit", access_token=self.token, budget_limit=v)]
@@ -261,7 +293,9 @@ class _Travel:
         a, b = CODE_CITY[f], CODE_CITY[t]
         look = [c for c in (a, b) if c not in self.known_codes]
         self.known_codes |= {a, b}
+        self.seen_codes |= {f, t}
         text, fn, kw = self._flight(rng, params, f, t, a, b)
+        text = _explicit(rng, params, "airport", text)
         naive = self._gt(fn, dict(kw, travel_from=a, travel_to=b))
         return text, [call("get_nearest_airport_by_city", location=c) for c in look] + [self._gt(fn, kw)], \
             len(look), False, [naive]
@@ -275,10 +309,20 @@ class _Travel:
         if op in ("codes", "known_cities"):
             f, t = rng.choice(known if op == "known_cities" else sorted(BASE))
             names = (CODE_CITY[f], CODE_CITY[t]) if op == "known_cities" else (f, t)
-            if op == "codes":
+            self.seen_codes |= {f, t}
+            if op == "codes" and rng.random() < params["both_forms_rate"]:  # the user pairs city and code
+                names = (f"{CODE_CITY[f]} ({f})", f"{CODE_CITY[t]} ({t})")
                 self.known_codes |= {CODE_CITY[f], CODE_CITY[t]}
             text, fn, kw = self._flight(rng, params, f, t, *names)
             return text, [self._gt(fn, kw)]
+        if op == "budget_usd" and rng.random() < params["both_forms_rate"]:
+            cur = rng.choice(sorted(RATES))
+            lo, hi = CURRENCY_AMOUNTS[cur]
+            v = rng.randrange(lo, hi, max(1, (hi - lo) // 40))
+            usd = round(v / RATES[cur], 2)
+            self.budget = usd
+            return say(rng, P["budget_both"], u=usd, v=v, cur=CURRENCY_WORDS[cur]), \
+                [call("set_budget_limit", access_token=self.token, budget_limit=usd)]
         if op == "budget_usd":
             v = rng.randrange(300, 8000, 50)
             self.budget = float(v)
@@ -290,7 +334,15 @@ class _Travel:
                 [call("compute_exchange_rate", base_currency="USD", target_currency=cur, value=v)]
         a = rng.choice(sorted(AIRPORTS))
         self.known_codes.add(a)
+        self.seen_codes.add(AIRPORTS[a])
         return say(rng, P["airport_lookup"], a=a), [call("get_nearest_airport_by_city", location=a)]
+
+
+def _explicit(rng, params, form, text):
+    """With probability `explicit_rate`, the user also names the form the tool needs."""
+    if rng.random() < params["explicit_rate"]:
+        return text + " " + say(rng, EXPLICIT[form])
+    return text
 
 
 def rng_digits(card_id):

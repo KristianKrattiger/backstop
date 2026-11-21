@@ -14,6 +14,7 @@ in preconditions); otherwise plain.
   ("... No such file or directory"); the folder is named in the text.
 - fixable_prereq, vehicle: one of the actions is starting the engine or cruise control while the car is not ready
   (as in preconditions); the start chain comes first and the simulator's errors name what is missing.
+- The ground truth follows the order of the user's clauses (a start chain sits right before its own clause).
 - plain: several actions on files in the current folder (naming it, in the same words, with probability
   `plain_names_folder_rate`), or vehicle actions that need nothing
   first (including starting the engine once the doors are locked and the brake is pressed).
@@ -54,7 +55,7 @@ FS_PHRASE = {
     "touch": ["create an empty file '{g}'", "make a new file called '{g}'", "add a blank file '{g}'"],
 }
 VEH_PHRASE = {
-    "headlights": ["set the headlights to {m}", "switch the headlights {m}", "put the headlights on {m}"],
+    "headlights": ["set the headlights to {m}", "switch the headlights to {m}", "put the headlights in {m} mode"],
     "climate": ["set the temperature to {t} degrees Celsius", "make it {t} degrees Celsius inside",
                 "adjust the climate control to {t} degrees Celsius"],
     "fuel": ["add {g} gallons of fuel", "put {g} gallons of gas in", "fill up another {g} gallons"],
@@ -69,6 +70,7 @@ VEH_PHRASE = {
 }
 WHERE_NAMED = ["In the '{a}' folder, ", "Over in '{a}', ", "Inside my '{a}' directory, "]
 JOIN_LAST = [" and ", ", and then ", ", and also "]
+HEADLIGHT_MODES = ("on", "off", "auto")  # the schema's enum
 
 
 def _join(rng, clauses):
@@ -179,7 +181,7 @@ class _Car:
         self.brake_full = ready
         self.engine = False
         self.fuel = float(rng.randint(*params["fuel_start"]))
-        self.parking = rng.choice(["engaged", "released"])
+        self.parking = wchoice(rng, params["parking_start_weights"])
 
     def config(self):
         return {VEH: {"doorStatus": dict(self.doors), "brakePedalStatus": "pressed" if self.brake_full else "released",
@@ -214,7 +216,7 @@ class _Car:
                 break
             opts.discard(op)
             if op == "headlights":
-                m = rng.choice(["on", "off", "auto"])
+                m = rng.choice(HEADLIGHT_MODES)
                 clauses.append(say(rng, VEH_PHRASE[op], m=m))
                 calls.append(call("setHeadlights", mode=m))
             elif op == "climate":
@@ -255,9 +257,9 @@ class _Car:
         else:
             eng_clause, eng_calls, npre = say(rng, VEH_PHRASE["start"]), chain, len(chain) - 1
         clauses, calls = self.simple(rng, params, max(1, k - 1))
-        pos = rng.randint(0, len(clauses))
-        clauses.insert(pos, eng_clause)
-        return _sentence(rng, "", clauses), eng_calls + calls, npre
+        # The engine clause comes first, so the ground truth (start chain, its action, then the rest) follows the
+        # user's clause order: startEngine's response includes the fuel level, so the order is checked.
+        return _sentence(rng, "", [eng_clause] + clauses), eng_calls + calls, npre
 
     def plain(self, rng, params, k):
         clauses, calls = [], []

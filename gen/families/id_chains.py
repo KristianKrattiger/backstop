@@ -75,10 +75,10 @@ P = {
     "v_support": ["Contact customer support about {ref}: '{m}'", "Ask support about {ref}, saying '{m}'",
                   "Send support a note about {ref}: '{m}'"],
     "v_balance": ["What's the balance on {cref}?", "How much is left on {cref}?", "Check the balance of {cref}."],
-    "v_book": ["Book a {c} flight from {f} to {t} on {d} with {cref}.",
+    "v_book": ["Book a flight in {c} class from {f} to {t} on {d} with {cref}.",
                "Use {cref} to book {c} class from {f} to {t} on {d}.",
-               "Reserve a {c}-class seat {f} to {t} for {d}, paid with {cref}."],
-    "v_cost": ["How much is a {c} flight from {f} to {t} on {d}?", "Price out {c} class {f} to {t} on {d}.",
+               "Reserve a seat in {c} class, {f} to {t}, for {d}, paid with {cref}."],
+    "v_cost": ["How much is a flight in {c} class from {f} to {t} on {d}?", "Price out {c} class {f} to {t} on {d}.",
                "What would {f} to {t} cost in {c} on {d}?"],
     "v_fiscal": ["What's the budget fiscal year?", "Which fiscal year is the travel budget for?",
                  "Tell me the current budget fiscal year."],
@@ -103,7 +103,7 @@ class _Ticket:
     app = TIX
 
     def __init__(self, rng, params):
-        self.rng = rng
+        self.rng, self.params = rng, params
         self.user = rng.choice(USERNAMES)
         titles = list(TITLES)
         rng.shuffle(titles)
@@ -114,7 +114,8 @@ class _Ticket:
         for k in range(n + 1):
             owner = self.user if k < n else rng.choice([u for u in USERNAMES if u != self.user])
             self.tickets.append({"id": ids[k], "title": self.free_titles.pop(), "description": rng.choice(DESCRIPTIONS),
-                                 "status": rng.choice(["Open", "In Progress"]), "priority": rng.randint(1, 5),
+                                 "status": wchoice(rng, params["ticket_status_weights"]),
+                                 "priority": rng.randint(1, 5),
                                  "created_by": owner})
         self.counter = max(t["id"] for t in self.tickets) + rng.randint(1, 50)
         self.known = set()  # ids the conversation has shown (membership only)
@@ -133,7 +134,7 @@ class _Ticket:
         return any(t["id"] not in self.known for t in self._mine())
 
     def _op(self, rng, t, ref):
-        op = rng.choice(["close", "resolve", "priority"])
+        op = wchoice(rng, self.params["ticket_op_weights"])
         if op == "close":
             t["status"] = "Closed"
             return say(rng, P["t_close"], ref=ref, Ref=_cap(ref)), "close_ticket", {}
@@ -184,6 +185,7 @@ class _Message:
     app = MSG
 
     def __init__(self, rng, params):
+        self.params = params
         people = rng.sample(PEOPLE, rng.randint(*params["people"]) + 1)
         self.me, self.others = people[0], people[1:]
         rng.shuffle(people)
@@ -207,10 +209,10 @@ class _Message:
         return any(p not in self.known for p in self.others)
 
     def _op(self, rng, p, ref, by_id):
-        ops = ["send"]
+        ops = {"send"}
         if self.ids[p] in self._receivers():
-            ops.append("delete")
-        op = rng.choice(ops)
+            ops.add("delete")
+        op = wchoice(rng, self.params["message_op_weights"], ops)
         if op == "send":
             m = rng.choice(MESSAGES)
             self.inbox.append({self.ids[p]: m})
@@ -318,7 +320,7 @@ class _Travel:
         return say(rng, REF_CARD, l=self.cards[c]["card_number"][-4:])
 
     def _booking_op(self, rng, b, ref):
-        op = rng.choice(["cancel", "invoice", "support"])
+        op = wchoice(rng, self.params["booking_op_weights"])
         if op == "cancel":
             r = self.bookings.pop(b)
             self.cards[r["card_id"]]["balance"] += r["travel_cost"]
@@ -346,8 +348,8 @@ class _Travel:
             call("book_flight", access_token=self.token, card_id=c, **kw), "book_flight", kw
 
     def prereq(self, rng, params):
-        kinds = [k for k, ok in (("booking", self._unknown_bookings()), ("card", self._unknown_cards())) if ok]
-        if rng.choice(kinds) == "booking":
+        kinds = {k for k, ok in (("booking", self._unknown_bookings()), ("card", self._unknown_cards())) if ok}
+        if wchoice(rng, params["travel_prereq_weights"], kinds) == "booking":
             b = rng.choice(self._unknown_bookings())
             ref = self._bref(rng, b)
             r = self.bookings[b]
