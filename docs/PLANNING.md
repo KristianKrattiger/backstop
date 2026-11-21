@@ -1,0 +1,68 @@
+# backstop-diagnosis: planning notes
+
+Started 2026-11-21. This file is the running record of what is known, what has been decided and by
+whom, and what is still open. It is not the design doc; that is
+`docs/superpowers/specs/2026-11-21-diagnosis-test-design.md`. The format follows backstop's
+`docs/PLANNING.md`.
+
+## Where this comes from
+
+backstop (`C:\Users\krist\Projects\backstop`, read-only from here) tested a stop gate that refuses a
+small model's stop after an unresolved tool error. It did not raise task success: recovery after a
+refusal was about 0.2, and the fitted absorbing-failure model needs 0.24 to 0.33 for an 8-point gain.
+The probes split the two families tested. qwen2.5:7b is limited by diagnosis (told which call is still
+missing, recovery goes from 0.20 to 0.43); llama3.1:8b is limited by execution. The probe hint used
+ground truth, so it cannot be deployed. All of that is exploratory, one seed, first 100 tasks per set.
+
+This project asks the one remaining question: can a diagnosis built only from artifacts (error text and
+tool schemas, never ground truth) get a diagnosis-limited model's recovery high enough to matter?
+
+## Decisions
+
+| Date | Decision | Whose |
+|---|---|---|
+| 2026-11-21 | Project `backstop-diagnosis`, its own repo and Orca workspace | owner; the name is the designer's call, open to change |
+| 2026-11-21 | Approach C: a task generator on BFCL's simulated apps as the confirmatory test, plus one external benchmark as an exploratory transfer check | owner |
+| 2026-11-21 | Models: qwen2.5:7b confirmatory first; two new 7 to 9B families exploratory, run after | owner |
+| 2026-11-21 | Outcomes: two registered primaries, recovery and task success, with Holm correction across them and verdict wording fixed in advance | owner |
+| 2026-11-21 | Design approved (`docs/superpowers/specs/2026-11-21-diagnosis-test-design.md`) | owner |
+| 2026-11-21 | Confirmatory task pool is template-only; no LLM paraphrase (a paraphrase variant may be built for the exploratory extension) | designer's call |
+| 2026-11-21 | Format repair from backstop stage 2 applies in all arms | designer's call |
+| 2026-11-21 | Arm H (ground-truth remaining names) is an exploratory ceiling, not part of any registered test | designer's call |
+| 2026-11-21 | Verdict precedence: "Gain not clean" beats "Kill rule" when both apply | designer's call |
+| 2026-11-21 | Confirmatory GPU budget ceiling 45 h; if the power analysis needs more, it goes back to the owner before registration | designer's call |
+| 2026-11-21 | External benchmark: lead ToolSandbox, fallback tau2-bench, with a smoke gate at the start of Task 12 and the external check dropped (and reported) if both fail. Reasons and sources in `docs/external_recon.md` | designer's call, not yet confirmed by the owner |
+
+## What recon found (2026-11-21, nothing run, sources in `docs/external_recon.md`)
+
+- Neither candidate runs a local model out of the box. ToolSandbox hardcodes the OpenAI base URL in
+  both its agent and its user simulator; tau2-bench goes through LiteLLM, which supports Ollama.
+- Both need an LLM to play the user. ToolSandbox's user can be replaced by a small subclass (an Ollama
+  model or a scripted one); tau2-bench would need a new user class for a scripted user.
+- The error signal exists in both: tau2-bench has `ToolMessage.error`; ToolSandbox has
+  `tool_call_exception` (not a boolean, derivable).
+- tau2-bench has a documented Windows checkout failure (hash check on CRLF line endings); ToolSandbox
+  is unconfirmed on Windows.
+- Evidence of 7B scores above floor is thin for both: published 7B numbers exist for ToolSandbox
+  (other models, no floor), and one unofficial ~20% figure for qwen2.5:7b on tau2 airline.
+
+## Known risks
+
+- **The external check may be dropped.** Both candidates are untested on this machine and on this
+  model. That outcome is acceptable and gets reported.
+- **Generated tasks may be easier or harder than BFCL**, which moves base rates and the 0.24 target.
+  Mitigation in the spec: refit the absorbing-failure model on generator-dev runs.
+- **D may barely fire.** If dev coverage is low the test is underpowered for its own mechanism.
+- **Test split shares apps with dev.** Claims are scoped to the eight BFCL apps; the external
+  benchmark is the only check outside them.
+
+## Open questions
+
+1. Owner to confirm or change the external benchmark choice (ToolSandbox lead, tau2-bench fallback).
+2. Does ToolSandbox install and run on Windows 11 or WSL? (Task 12 smoke gate.)
+3. Is qwen2.5:14b an adequate simulated user, or should the user be scripted?
+4. Is ToolSandbox's license (Apple's own text, grant described as "personal") acceptable for the
+   owner's use?
+5. Final confirmatory n and GPU hours: from the power analysis, with the 45 h ceiling.
+6. Exact guardrail margins: derived by a committed script from backstop's stage 1 and 2 numbers before
+   registration.
