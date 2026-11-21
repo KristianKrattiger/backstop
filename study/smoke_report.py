@@ -446,9 +446,11 @@ def build_report(records, tasks, model=None):
 
     if any("cached_calls" in r for r in records):
         b = branching(records)
-        P("\n11. BRANCHING (Amendment 1, P1: the arms of a task share one response cache)")
+        P("\n11. BRANCHING (exploratory; Amendment 1, P1: the arms of a task share one response cache)")
         P("  model calls per arm, cached (served from the shared cache) / fresh (sent to the model): "
           + "; ".join(f"{a} {b['cached'][a]}/{b['fresh'][a]}" for a in ARMS if a in b["cached"]))
+        P("  (the cached/fresh split per arm depends on the shuffled arm order: the first arm of a task pays for the "
+          "shared prefix; only the totals are meaningful)")
         P(f"  tasks where all four arms have identical call trajectories (executed calls, in order): "
           f"{frac(b['identical'], b['tasks'])}")
         flag = "" if b["quiet_disagree"] == 0 else f"   NONZERO: branching failed ({', '.join(b['quiet_disagree_ids'])})"

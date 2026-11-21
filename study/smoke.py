@@ -117,6 +117,22 @@ def arm_order(arms, seed, task_id):
     return order
 
 
+def _check_mode(path, branched):
+    """One --out directory holds one mode: records with `cached_calls` are branched, those without are not, and a
+    resume must not mix them (the two kinds of record are not comparable arm to arm)."""
+    if not os.path.exists(path):
+        return
+    with open(path, encoding="utf-8") as f:
+        recs = [json.loads(line) for line in f if line.strip()]
+    have = {"cached_calls" in r for r in recs}
+    if branched and False in have:
+        raise ValueError(f"{path} holds records without cached_calls (an unbranched run); refusing to resume it with "
+                         f"--branched")
+    if not branched and True in have:
+        raise ValueError(f"{path} holds records with cached_calls (a --branched run); refusing to resume it without "
+                         f"--branched")
+
+
 def _now():
     return datetime.now().astimezone().isoformat(timespec="seconds")
 
@@ -152,6 +168,9 @@ def run_smoke(tasks, arms, model, seed, out, chat=None, resume=False, run_fn=Non
 
         for a in arms:
             _repair(paths[a], say)
+            _check_mode(paths[a], branched)
+        if branched:
+            _repair(shared.store_path, say)  # a fragment left by a crash must not merge with the next appended row
         done = {a: _done(paths[a], seed) for a in arms}
         n_done = sum(len(v) for v in done.values())
         say(f"smoke start: model {model} seed {seed} tasks {len(tasks)} arms {list(arms)} "

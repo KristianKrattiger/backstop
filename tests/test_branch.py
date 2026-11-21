@@ -372,3 +372,55 @@ def test_report_has_no_section_11_without_branch_fields():
     recs = [{k: v for k, v in r.items() if k not in ("cached_calls", "fresh_calls")} for r in _four("q1")]
     text = sr.build_report(recs, {"q1": {"id": "q1", "ground_truth": [["f()"]]}})
     assert "11. BRANCHING" not in text
+
+
+# ---- fix round: store repair on resume, caveat in section 11, no mixing of modes ------------------------------------
+
+def test_branched_resume_repairs_truncated_store(tmp_path):
+    out, ts = str(tmp_path), load_tasks(POOL, 2)
+    ran = []
+
+    def crash_after_two(task, arm, model, seed, chat):
+        if len(ran) >= 2:
+            raise KeyboardInterrupt
+        ran.append(arm)
+        return run_task_d(task, arm, model, seed, chat=chat)
+
+    with pytest.raises(KeyboardInterrupt):
+        run_smoke(ts, smoke.ARMS, "qwen2.5:7b", 1, out, chat=det_chat, branched=True, run_fn=crash_after_two,
+                  log=lambda m: None)
+    store = os.path.join(out, "responses_qwen2.5-7b.jsonl")
+    with open(store, "ab") as f:
+        f.write(b'{"key": "abc", "task_id": "' + ts[0]["id"].encode() + b'", "resp')  # a crash mid-write
+    lines = []
+    run_smoke(ts, smoke.ARMS, "qwen2.5:7b", 1, out, chat=det_chat, branched=True, resume=True, log=lines.append)
+    assert any("responses_qwen2.5-7b.jsonl" in x and "truncated" in x for x in lines)
+    with open(store, encoding="utf-8") as f:
+        rows = [json.loads(x) for x in f]                  # every line parses: no fragment merged with a new row
+    assert len({r["key"] for r in rows}) == len(rows)
+    s = SharedChat(lambda *a: pytest.fail("model called"))
+    s.start_task(ts[1]["id"])
+    assert s.load(store, ts[1]["id"]) == sum(1 for r in rows if r["task_id"] == ts[1]["id"]) > 0
+
+
+def test_section_11_caveat_and_exploratory_label():
+    recs = _four("q1")
+    text = sr.build_report(recs, {"q1": {"id": "q1", "ground_truth": [["f()"]]}})
+    sec = text[text.index("11. BRANCHING"):]
+    assert "11. BRANCHING (exploratory" in sec
+    line = next(x for x in sec.splitlines() if "cached" in x and "fresh" in x)
+    assert "arm order" in sec and "only the totals" in sec and line
+
+
+def test_modes_do_not_mix_in_one_out_dir(tmp_path):
+    ts = load_tasks(POOL, 1)
+    plain, br = str(tmp_path / "plain"), str(tmp_path / "br")
+    run_smoke(ts, smoke.ARMS, "qwen2.5:7b", 1, plain, chat=det_chat, log=lambda m: None)
+    run_smoke(ts, smoke.ARMS, "qwen2.5:7b", 1, br, chat=det_chat, branched=True, log=lambda m: None)
+    with pytest.raises(ValueError, match="without cached_calls"):
+        run_smoke(load_tasks(POOL, 2), smoke.ARMS, "qwen2.5:7b", 1, plain, chat=det_chat, branched=True, resume=True,
+                  log=lambda m: None)
+    with pytest.raises(ValueError, match="cached_calls"):
+        run_smoke(load_tasks(POOL, 2), smoke.ARMS, "qwen2.5:7b", 1, br, chat=det_chat, resume=True,
+                  log=lambda m: None)
+    assert len(read(plain, "N0")) == 1 and len(read(br, "N0")) == 1  # nothing was written by the refused runs
