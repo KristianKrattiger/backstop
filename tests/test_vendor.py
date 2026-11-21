@@ -56,3 +56,32 @@ def test_wheel_is_referenced_not_copied():
     rows = vendor_backstop.read_sources(ROOT)
     wheel = [r for r in rows if r["file"].startswith("adapters/bfcl/vendor/_dl/")]
     assert len(wheel) == 1 and wheel[0]["status"] == "referenced-not-copied"
+
+
+def test_loop_p_is_vendored_whole():
+    import loop_p
+    assert loop_p.HINT_NONE.startswith(" Every function this request needs")
+    rows = {r["file"]: r for r in vendor_backstop.read_sources(ROOT)}
+    assert rows["adapters/bfcl/loop_p.py"]["source"] == "probe/loop_p.py"
+    assert rows["adapters/bfcl/loop_p.py"]["status"] == "copied-imports-rewritten"
+
+
+def test_derived_row_records_source_sha_and_is_not_copy_checked():
+    rows = {r["file"]: r for r in vendor_backstop.read_sources(ROOT)}
+    row = rows["diag/loop.py"]
+    assert row["status"] == "derived" and row["source"] == "stage2/loop2.py"
+    assert re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"]) and re.fullmatch(r"[0-9a-f]{7}", row["commit"])
+    assert "diag/loop.py" not in vendor_backstop.check(ROOT)
+
+
+def test_check_skips_copy_sha_for_derived_but_requires_source_sha(tmp_path):
+    (tmp_path / "d.py").write_text("edited after derivation\n")
+    row = {"file": "d.py", "source": "x/y.py", "commit": "abc1234", "sha256": "-",
+           "source_sha256": "a" * 64, "status": "derived"}
+    vendor_backstop.write_sources(str(tmp_path), [row], "abc1234" + "0" * 33)
+    assert vendor_backstop.check(str(tmp_path)) == []
+    vendor_backstop.write_sources(str(tmp_path), [dict(row, source_sha256="-")], "abc1234" + "0" * 33)
+    assert vendor_backstop.check(str(tmp_path)) == ["d.py"]
+    (tmp_path / "d.py").unlink()
+    vendor_backstop.write_sources(str(tmp_path), [row], "abc1234" + "0" * 33)
+    assert vendor_backstop.check(str(tmp_path)) == ["d.py"]

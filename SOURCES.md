@@ -10,6 +10,9 @@ see backstop's `adapters/bfcl/SOURCES.md`.
 `copied-imports-rewritten` rows, where the import lines that name `backstop.` were rewritten to
 `backstop_core.` (nothing else was changed). `referenced-not-copied` rows (the BFCL wheel) are
 listed with their source sha for reference only; `check()` does not look for them here.
+`derived` rows are hand-written files that start from the named backstop file: `sha256` is
+`-` (the file is edited here), `source_sha256` is the backstop file at `commit`, and the change is
+described under the table. `check()` only requires the file to exist and the source sha to be recorded.
 Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backstop.check(root)`.
 
 | file | source | commit | sha256 | source_sha256 | status |
@@ -19,6 +22,7 @@ Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backsto
 | `adapters/bfcl/provenance.py` | `adapters/bfcl/provenance.py` | b7de6a6 | a9c6c497fcb54c40ab454342b29aa8d477d018821facb6b90ac18371d91a2f58 | a9c6c497fcb54c40ab454342b29aa8d477d018821facb6b90ac18371d91a2f58 | `copied` |
 | `adapters/bfcl/tasks.py` | `adapters/bfcl/tasks.py` | b7de6a6 | 42d8664fcde48675d284d6195a9fbe9cc7bd8f06e0314f36e51858d0c4dd8db1 | 42d8664fcde48675d284d6195a9fbe9cc7bd8f06e0314f36e51858d0c4dd8db1 | `copied` |
 | `adapters/bfcl/loop.py` | `adapters/bfcl/loop.py` | b7de6a6 | de4ed36dec3df189b800ed9d28a8321fa0b96139f92a9ea615bab7772ab31e42 | 8fc40e172022afdf490c78c6385a0fd43c7388a87f0d9febde6e69fdddb9bee3 | `copied-imports-rewritten` |
+| `adapters/bfcl/loop_p.py` | `probe/loop_p.py` | b7de6a6 | 1635e42a1af184f752bcf100ca7c872dfcf939778776cb8aed9c1dba7296ccba | bb26a20a38718e2a29b5d48446aae261f7e1156fbee7fdbb47af16071edf9f2c | `copied-imports-rewritten` |
 | `adapters/bfcl/vendor/bfcl/data/answers.json` | `adapters/bfcl/vendor/bfcl/data/answers.json` | b7de6a6 | 1fee67823b317571649177dd89d63969feaae4e810cc7448ee55ba797fb7c8fc | 1fee67823b317571649177dd89d63969feaae4e810cc7448ee55ba797fb7c8fc | `copied` |
 | `adapters/bfcl/vendor/bfcl/data/questions.json` | `adapters/bfcl/vendor/bfcl/data/questions.json` | b7de6a6 | 1a21a995d06fd6f20ba55de7bced30ef953ec35e998f502ec2ecf4d66ef1c43a | 1a21a995d06fd6f20ba55de7bced30ef953ec35e998f502ec2ecf4d66ef1c43a | `copied` |
 | `adapters/bfcl/vendor/bfcl/data/func_doc/gorilla_file_system.json` | `adapters/bfcl/vendor/bfcl/data/func_doc/gorilla_file_system.json` | b7de6a6 | c4c1b741c71e2a17c97a5dc9c4a91d89978c4eaece56494d14272d5df6c650e9 | c4c1b741c71e2a17c97a5dc9c4a91d89978c4eaece56494d14272d5df6c650e9 | `copied` |
@@ -153,3 +157,4 @@ Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backsto
 | `backstop_core/core.py` | `backstop/core.py` | b7de6a6 | f8447b96be1549a28aea1e3474f59ef90f45f2fbb819a053338b86cf794d33fe | f8447b96be1549a28aea1e3474f59ef90f45f2fbb819a053338b86cf794d33fe | `copied` |
 | `backstop_core/gate2.py` | `backstop/gate2.py` | b7de6a6 | 5cf106d177d5205133436a9f26a46da53a8b6f51ce79c7073e6d23f426b7e910 | 99b11a45b2e785a755dad42cffff7b1946966ffe2a0a9e2bc76cfcd99ed9cacf | `copied-imports-rewritten` |
 | `adapters/bfcl/vendor/_dl/bfcl_eval-2026.3.23-py3-none-any.whl` | `adapters/bfcl/vendor/_dl/bfcl_eval-2026.3.23-py3-none-any.whl` | b7de6a6 | 30f2a57f392771bcc9031f5667eb0fc633c7d6b1a5da95180b750ba8d2456a67 | 30f2a57f392771bcc9031f5667eb0fc633c7d6b1a5da95180b750ba8d2456a67 | `referenced-not-copied` |
+| `diag/loop.py` | `stage2/loop2.py` | b7de6a6 | - | 8dfb112fc78155900bb69ee8d12233d8f4cddf4802358fc09a633479c6b832df | `derived` |

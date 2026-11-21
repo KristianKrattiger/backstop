@@ -30,6 +30,7 @@ COPIES = [
     {"src": "adapters/bfcl/provenance.py", "dst": "adapters/bfcl/provenance.py", "rewrite": False},  # canonical imports it
     {"src": "adapters/bfcl/tasks.py", "dst": "adapters/bfcl/tasks.py", "rewrite": False},  # loop imports it
     {"src": "adapters/bfcl/loop.py", "dst": "adapters/bfcl/loop.py", "rewrite": True},
+    {"src": "probe/loop_p.py", "dst": "adapters/bfcl/loop_p.py", "rewrite": True},  # remaining_names, HINT_NONE
     {"src": "adapters/bfcl/vendor/bfcl", "dst": "adapters/bfcl/vendor/bfcl", "rewrite": False},
     {"src": "adapters/bfcl/vendor/pylib", "dst": "adapters/bfcl/vendor/pylib", "rewrite": False},
     {"src": "backstop/__init__.py", "dst": "backstop_core/__init__.py", "rewrite": True},
@@ -41,10 +42,20 @@ REFERENCED = [
     "adapters/bfcl/vendor/_dl/bfcl_eval-2026.3.23-py3-none-any.whl",
 ]
 
+# Files written by hand in this repo that start from a backstop file (not copied by this script). SOURCES.md
+# records the source path, backstop commit and source sha256; `check()` does not compare the derived file's
+# own sha (it is edited here), it only requires the source sha to be recorded.
+DERIVED = [
+    {"file": "diag/loop.py", "src": "stage2/loop2.py",
+     "note": "run_task2 body with decide_d (no explanation exit) replacing decide2, a diagnose/remaining_names "
+             "hint before each error refusal for arms D and H, and hint_names/hint_source/d_fired/family recorded."},
+]
+
 IMPORT_RE = re.compile(rb"(?m)^([ \t]*(?:from|import)[ \t]+)backstop\.")
 STATUS_COPIED = "copied"
 STATUS_REWRITTEN = "copied-imports-rewritten"
 STATUS_REFERENCED = "referenced-not-copied"
+STATUS_DERIVED = "derived"
 SOURCES = "SOURCES.md"
 HEAD = ["file", "source", "commit", "sha256", "source_sha256", "status"]
 BACKTICKED = ("file", "source", "status")
@@ -90,7 +101,7 @@ def copy_all(src_root, dst_root):
     """Copy every COPIES entry, write SOURCES.md, and return its rows."""
     commit = _git(src_root, "rev-parse", "HEAD").strip()
     short = commit[:7]
-    paths = [e["src"] for e in COPIES] + REFERENCED
+    paths = [e["src"] for e in COPIES] + REFERENCED + [d["src"] for d in DERIVED]
     dirty = _git(src_root, "status", "--porcelain", "--", *paths).strip()
     if dirty:
         raise RuntimeError(f"backstop working tree differs from HEAD {short} for copied paths:\n{dirty}")
@@ -111,6 +122,10 @@ def copy_all(src_root, dst_root):
         s = sha_file(os.path.join(src_root, src_rel))
         rows.append({"file": src_rel, "source": src_rel, "commit": short, "sha256": s,
                      "source_sha256": s, "status": STATUS_REFERENCED})
+    for d in DERIVED:
+        rows.append({"file": d["file"], "source": d["src"], "commit": short, "sha256": "-",
+                     "source_sha256": sha_file(os.path.join(src_root, d["src"])), "status": STATUS_DERIVED,
+                     "note": d["note"]})
     write_sources(dst_root, rows, commit)
     return rows
 
@@ -129,6 +144,9 @@ def write_sources(dst_root, rows, commit):
         f"`{STATUS_REWRITTEN}` rows, where the import lines that name `backstop.` were rewritten to",
         "`backstop_core.` (nothing else was changed). `referenced-not-copied` rows (the BFCL wheel) are",
         "listed with their source sha for reference only; `check()` does not look for them here.",
+        f"`{STATUS_DERIVED}` rows are hand-written files that start from the named backstop file: `sha256` is",
+        "`-` (the file is edited here), `source_sha256` is the backstop file at `commit`, and the change is",
+        "described under the table. `check()` only requires the file to exist and the source sha to be recorded.",
         "Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backstop.check(root)`.",
         "",
         "| " + " | ".join(HEAD) + " |",
@@ -159,6 +177,10 @@ def check(dst_root):
         if r["status"] == STATUS_REFERENCED:
             continue
         path = os.path.join(dst_root, r["file"])
+        if r["status"] == STATUS_DERIVED:
+            if not os.path.isfile(path) or not re.fullmatch(r"[0-9a-f]{64}", r["source_sha256"]):
+                bad.append(r["file"])
+            continue
         if not os.path.isfile(path) or sha_file(path) != r["sha256"]:
             bad.append(r["file"])
     return bad
