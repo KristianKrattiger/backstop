@@ -89,16 +89,20 @@ Hypotheses:
   [1,000,000, 1,001,000,000) (`TEST_BLOCK`, `TEST_SPAN`). No test seed can be a dev seed (the code raises
   if one is). `scripts/build_pool.py --seeds test --commit <sha>` takes seeds in that order until k valid,
   unique tasks are in hand, skipping any task identical (content hash) to one in the generator-dev pool.
-- **Test pool and n:** `python scripts/build_pool.py --seeds test --commit <registration sha> --k 810 --out
-  pools/test.jsonl` (k = 675 x 1.2; `evidence/outputs/power.txt` line 24). **n = 675 tasks**: the first 675
-  tasks of `pools/test.jsonl` in file order are run (section 10). The pool file is committed with its sha256
-  before the run.
+- **Test pool:** `python scripts/build_pool.py --seeds test --commit <registration sha> --k 3000 --out
+  pools/test.jsonl`: 3,000 valid tasks, the spec's floor (spec 5.2; ledger ruling line 155, which replaces the
+  plan's n x 1.2). Generation is CPU-only. The pool file is committed with its sha256 before the run.
+- **n = N tasks, where N is an OWNER DECISION filled in at approval** (section 9C). The run uses the first N
+  tasks of `pools/test.jsonl` in file order (`--limit N`, section 10). Every later mention of N in this file
+  means this one number.
 
 ## 3. Model and inference (frozen)
 
 - **Confirmatory model:** `qwen2.5:7b` through Ollama (spec 5.5; `docs/PLANNING.md` line 30).
-  Ollama version and model digest: **not computed** (the run records do not store them; see open items in
-  section 13).
+  Ollama server version and model digest: recorded by `study/run.py` at every run start (`ollama_provenance`:
+  GET /api/version and the model's digest from /api/tags) into `study/runs/status.json` and `run.log`, with a
+  warning if they change between sessions of the run. `status.json` is committed with the run files. The
+  values are not known until the run starts.
 - Native `/api/chat` with tools; temperature 0.2, `num_ctx` 12288, `num_predict` 1024, seed 1, at most
   20 model steps per user turn (refusals count), 300 s timeout (`adapters/bfcl/loop.py` line 14, copied from
   backstop; see section 13 on the spec's "temperature 0").
@@ -257,38 +261,79 @@ confirmatory --runs study/runs --pool pools/test.jsonl --out study/analysis/repo
 - **Stopped-again rates:** share of refused turns whose outcome is "stopped again", per refusing arm.
 - **analyze.py H3 rate** (backstop's older recovery definition: checked-and-pass over every clean-history
   trigger turn, no refusal condition; defined for N0 too), per arm, from `study/smoke_report.py` `h3_rate`.
+- **Absorbing-failure refit** (spec section 7): backstop's absorbing-failure model refitted on the
+  confirmatory runs (N0 reference, N2 treated), and the recovery it implies for an 8-point gain, reported
+  next to the registered 0.24. Command: `python -X utf8 study/smoke_report.py --runs study/runs --pool
+  pools/test.jsonl --model qwen2.5:7b --out study/analysis/smoke_report_confirmatory.txt`, section 10 of its
+  output (`study/smoke_report.py` `load_records` reads run.py's `_s<seed>` file names). On the branched smoke
+  the refit implied 0.277 (`smoke_branched_report.txt` line 75; exploratory).
 
 ## 9. Power and n (`study/power.py`, `evidence/outputs/power.txt`)
 
 Inputs come from the branched re-smoke (generator-dev, 40 tasks, exploratory; `power.txt` lines 1-10):
 D-N0 discordance 3/40 = 0.075 (Wilson 95% [0.026, 0.199]); refused class-B turns per task in D 15/40 =
 0.375; r_N2 1/13 = 0.077; D hint coverage on refused class-B turns 8/15 = 0.533; 0.965 minutes per task over
-all four arms. Simulations: 5,000 per point, alpha 0.025 one-sided (Holm's first step), target power 0.80
-(`power.txt` line 3).
+all four arms. GPU h = n x 0.965 / 60 (`power.txt` line 18).
 
-- At the measured discordance 0.075, joint power for H1 (r_D 0.40) and H2 (+0.05) needs **n = 275**
-  (`power.txt` line 15). At the discordance's Wilson upper bound 0.199 it needs **n = 675** (line 16).
-- **Chosen: n = 675** (designer's choice, ledger "Task 9: Ruling" line 140): the discordance rests on 40
-  tasks, and the extra 400 tasks cost about 6.5 GPU h. **10.9 GPU h** at 0.965 min per task (`power.txt`
-  line 20), within the 45 h cap (spec section 3).
-- **Minimum detectable H2 gain at n = 675** (power 0.80): **0.035** at the measured discordance, **0.050** at
-  its upper bound (`power.txt` line 23). A null H2 reads as "no gain of at least that size", not "no
-  effect" (Amendment 1 P2). H2 power at +0.05 is 0.999 at the measured discordance and 0.824 at the upper
-  bound; at +0.03 it is 0.791 and 0.385 (lines 23, 29, 32).
-- **Verdict-level power is lower than the joint H1/H2 power**, because G1 and G2 must also pass and were
-  not simulated (`power.txt` line 26). G1 and G2 power: not computed.
+**A. Analytic H1/H2 power** (5,000 simulations per point, alpha 0.025 one-sided, Holm's first step, target
+0.80; `power.txt` lines 3, 12-23):
+- Joint power for H1 (r_D 0.40) and H2 (+0.05) needs n = 275 at the measured discordance 0.075 (line 15) and
+  n = 675 at its Wilson upper bound 0.199 (line 16).
+- At n = 675: H2 power at +0.05 is 0.999 at the measured discordance and **0.824 at the upper bound** (the
+  pessimistic case); minimum detectable H2 gain (MDE, power 0.80) 0.035 and 0.050 (line 23; sensitivity
+  lines 39-43). At n = 2775, the most that fits 45 h: 0.015 and 0.025 (line 21). MDE at n = 1000 and 1500:
+  not computed. A null H2 reads as "no gain of at least the MDE", not "no effect" (Amendment 1 P2).
+
+**B. Guardrail and verdict pass probability** (`power.txt` lines 28-36). **Exploratory.** Each of 1,000
+replicates draws n tasks with replacement from the 40 branched-smoke tasks and applies the registered
+`study/analyze.py` functions (H1, H2, Holm, G1, G2, verdict) with the registered margins and ceilings
+(inner bootstrap 1,000 draws instead of 10,000, for runtime; line 28). It therefore inherits the smoke's
+own rates (the observed D-N0 gain +3/40, the smoke's recovery rates, pushed stops and wrong actions), not
+the planning targets, and 40 source tasks make it a rough guide, not a power claim (line 29).
+
+| n | GPU h | P(G1) | P(G2) | P(both guardrails) | P(H1) | P(H2) | P("Deployable ...") |
+|---|---|---|---|---|---|---|---|
+| 275 | 4.4 | 0.999 | 0.476 | 0.476 | 0.996 | 1.000 | 0.476 |
+| 675 | 10.9 | 1.000 | 0.826 | 0.826 | 1.000 | 1.000 | 0.826 |
+| 1000 | 16.1 | 1.000 | 0.929 | 0.929 | 1.000 | 1.000 | 0.929 |
+| 1500 | 24.1 | 1.000 | 0.982 | 0.982 | 1.000 | 1.000 | 0.982 |
+| 2000 | 32.2 | 1.000 | 0.994 | 0.994 | 1.000 | 1.000 | 0.994 |
+| 2775 | 44.6 | 1.000 | 0.999 | 0.999 | 1.000 | 1.000 | 0.999 |
+
+(`power.txt` lines 31-36.) **Read with care:** the smoke has c = 0 (no task where N0 passes and D fails),
+so no resample fails H2. P(H2) and P("Deployable ...") are therefore **optimistic upper bounds**, driven
+only by the guardrails and H1 (line 30). The pessimistic counterpart is the analytic H2 power at the
+discordance's upper bound in A (0.824 at +0.05, n = 675). **G2 is the limiter:** the smoke's post-fork
+wrong-action ratio is 1.154 against the 1.744 ceiling (`analyze_smoke_branched.txt` line 11), and only at
+larger n does its bootstrap bound fall under the ceiling reliably.
+
+**C. n: OWNER DECISION (placeholder N).** Options, all within the 45 h cap (spec section 3):
+
+| N | GPU h | P("Deployable ..." given the smoke's rates; optimistic) | Basis |
+|---|---|---|---|
+| 275 | 4.4 | 0.476 | joint H1/H2 n at the measured discordance |
+| 675 | 10.9 | 0.826 | joint H1/H2 n at the discordance's upper bound (earlier recommendation, ledger line 140) |
+| 1000 | 16.1 | 0.929 | **designer's recommendation**: guardrail pass probability above 0.9 at 16.1 GPU h |
+| 1500 | 24.1 | 0.982 | more margin on G2 |
+
+**Registered N = [OWNER DECISION: ____ ]** (GPU h = N x 0.965 / 60). The test pool stays k = 3,000 for any
+of these.
 
 ## 10. Runs
 
 - **Command (controller, after the pool commit):** `python study/run.py launch --pool pools/test.jsonl
-  --models qwen2.5:7b --arms N0,N2,D,H --seeds 1 --limit 675`. `--limit 675` runs the first 675 tasks of the
-  810-task pool in file order (`study/smoke.py` `load_tasks`). See section 13, open item 3.
-- `study/run.py run` and `launch` refuse to start unless this file exists and `python study/hashes.py
-  --check` passes (`study/run.py` `guard_confirmatory`).
-- Files: `study/runs/qwen2.5-7b_<arm>_s1.jsonl` and `study/runs/responses_qwen2.5-7b_s1.jsonl` (the response
-  cache), created exclusively, resumed by task id, never edited. A run stopped by the machine is resumed,
-  not restarted; pausing happens only between tasks. Run files are committed with their sha256 before any
-  analysis.
+  --models qwen2.5:7b --arms N0,N2,D,H --seeds 1 --limit N`. `--limit N` runs the first N tasks of the
+  3,000-task pool in file order (`study/smoke.py` `load_tasks`; ledger ruling line 155).
+- **Runner safety:** `study/run.py run` and `launch` refuse to start unless this file exists and `python
+  study/hashes.py --check` passes (`guard_confirmatory`). Only one runner can exist: it holds an OS lock on
+  `study/runs/RUNNER.lock` (msvcrt byte lock on Windows, flock elsewhere) for its whole life; the OS frees it
+  when the runner exits or dies, and `status`, `launch` and `resume` probe that lock (`acquire_lock`).
+- At run start the runner records the Ollama server version and the model digest in `status.json` and
+  `run.log` (section 3).
+- Files: `study/runs/qwen2.5-7b_<arm>_s1.jsonl`, `study/runs/responses_qwen2.5-7b_s1.jsonl` (the response
+  cache) and `study/runs/status.json`, created exclusively, resumed by task id, never edited. A run stopped by
+  the machine is resumed, not restarted; pausing happens only between tasks. Run files and `status.json` are
+  committed with their sha256 before any analysis.
 - Order of work after the run (spec 5.7): commit run files and hashes; run the analysis; write
   `study/RESULTS.md` with the registered verdict first, verbatim, then the registered secondaries, then
   exploratory sections, each labelled.
@@ -305,7 +350,8 @@ all four arms. Simulations: 5,000 per point, alpha 0.025 one-sided (Holm's first
   registered rule it is a fail.
 - **G1 also failed** on the smoke: D 1/24 pushed stops, the same share as N2, but the Wilson upper bound of
   1/24 is 0.1669, above the 0.1390 ceiling (line 10). With 24 stop-correct turns the bound cannot fall below
-  the ceiling even at a small count; the number of stop-correct turns at n = 675 is not computed.
+  the ceiling even at a small count. The resampling estimate in section 9B puts P(G1) at 0.999 or more
+  for every n from 275 up (`power.txt` lines 31-36).
 - Transport on the smoke: skipped-prerequisite recovery 6/10, other 1/5; post-stratified to 0.37: 0.348,
   lower bound 0.139 (lines 16-18). Had H1 passed, the transport clause would have applied.
 - The owner should register knowing that at n = 40 the registered rule gave "Gain not clean".
@@ -359,10 +405,6 @@ Evidence row). On generator-dev smokes (exploratory): fire rate 9/39 = 0.231, pr
 - **One external benchmark:** lead ToolSandbox, fallback tau2-bench, dropped and reported if neither runs
   locally on a 7B model above floor (spec 5.6; `docs/external_recon.md` "Choice").
 - **Repeat draws** of further test seed blocks (spec 5.6).
-- **Absorbing-failure refit** on the confirmatory runs and the recovery it implies for +0.08, next to the
-  registered 0.24 (spec section 7): exploratory here, because no frozen command reads the confirmatory run
-  files for it (open item 5). On the branched smoke the refit implied 0.277 (`smoke_branched_report.txt`
-  line 75).
 
 ## 13. Known limits, source disagreements and open items for the owner
 
@@ -375,23 +417,32 @@ Known limits:
 Source disagreements found while drafting (resolved here as stated; the owner may change any):
 - **Temperature:** spec section 3 says "temperature 0, as before"; the frozen code uses 0.2
   (`adapters/bfcl/loop.py` line 14), as backstop did. This draft registers 0.2, the value every smoke used.
-- **Pool size:** spec 5.2 says at least 3,000 valid test tasks; the plan draws k = 810. The test seed stream
-  has no end, so later draws can extend the pool; this draft registers k = 810.
+- **Pool size:** resolved by ledger ruling line 155: k = 3,000 (the spec's floor), replacing the plan's
+  n x 1.2.
 - **D vs H wording:** see section 4 (D adds a reason clause).
-- **Amendment status line:** `docs/AMENDMENT-1.md` line 1 still says "proposed, not approved"; the ledger
-  records approval (line 125).
+- **Amendment status line:** updated in `docs/AMENDMENT-1.md` to the owner's approval recorded in the ledger
+  (line 125).
 
-Open items (owner decides before registration):
-1. Approve n = 675 (10.9 GPU h) rather than 275 (4.4 GPU h; `power.txt` line 19).
-2. Register knowing the branched smoke gave "Gain not clean" with both G1 and G2 failing (section 11).
-3. Approve `--limit 675` as the rule that keeps the first 675 tasks (the plan's launch command has none).
-4. Ollama version and qwen2.5:7b digest are not recorded by the run files (backstop recorded them). Record
-   them by hand in the registration commit, or accept the gap.
-5. The absorbing-failure refit (spec section 7, a secondary in the spec): `study/smoke_report.py` reads only
-   `<model>_<arm>.jsonl`, not the run files' `_s<seed>` names, so it is exploratory unless the loader is
-   changed before registration.
-6. Temperature 0.2 vs the spec's 0; pool k = 810 vs the spec's 3,000.
-7. External benchmark choice and ToolSandbox's license (`docs/PLANNING.md` open questions 1 and 4).
+Resolved since the first draft: Ollama version and digest are recorded at run start (section 3); the
+absorbing-failure refit reads the confirmatory files and is a registered secondary again (section 8).
+
+Open items (owner decides before registration; designer's recommendation after each):
+1. **N** (section 9C): 275, 675, 1000 or 1500 tasks (4.4 / 10.9 / 16.1 / 24.1 GPU h). Recommendation: 1000.
+2. **Register knowing the smoke failed:** the branched smoke gave "Gain not clean" with both G1 and G2
+   failing (section 11), and the guardrail pass probabilities in section 9B are optimistic upper bounds.
+   Recommendation: register anyway; the failures are mostly small-n (24 stop-correct turns; 15 vs 13 wrong
+   actions), and section 9B shows G2 is the risk to watch.
+3. **Temperature 0.2 vs the spec's 0.** Recommendation: keep 0.2 (frozen code, every smoke, backstop); a
+   change now would invalidate the smoke-based power inputs.
+4. **D's "(reason)" clause vs H** (section 4). Recommendation: keep it and disclose; D's reason is part of the
+   deployable rule, and removing it now would change frozen D wording after the smokes. D vs H is
+   exploratory, so the clause does not touch a registered test.
+5. **External benchmark choice and ToolSandbox's "personal" license** (`docs/PLANNING.md` open questions 1
+   and 4). Recommendation: keep ToolSandbox as lead only if the owner accepts the license text; otherwise
+   tau2-bench (MIT). Exploratory either way.
+6. **Verdict-rule consequences:** an H2 gain with H1 failing reads "Kill rule" (precedence), and the G1
+   margin never binds (G1 is the ceiling test). Recommendation: keep both as written in the approved spec;
+   report H2 and the margin values beside the verdict regardless.
 
 ## 14. Deviations
 

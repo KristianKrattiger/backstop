@@ -1,6 +1,6 @@
-# Amendment 1 (proposed, not approved): changes after the Task 8 smoke
+# Amendment 1: changes after the Task 8 smoke
 
-Status: proposal for the owner. Nothing here is registered. Every number below comes from
+Status: Approved by the owner 2026-11-21 ("Fix then run"); P1-P5 implemented (see ledger). Every number below comes from
 `evidence/outputs/smoke_report.txt` (S) or `evidence/outputs/smoke_followup.txt` (F, sections A–J).
 All of it is post-hoc and exploratory, from 40 generator-dev tasks on qwen2.5:7b with one seed.
 
