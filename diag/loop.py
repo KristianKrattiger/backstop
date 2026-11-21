@@ -71,8 +71,9 @@ def run_task_d(task, arm, model, seed, chat=ollama_chat, diagnose=None):
                 d_fired = False
                 if refused and d.kind == "error" and arm in ("D", "H"):
                     if arm == "H":
-                        hint = Hint(tuple(remaining_names(gt_turn, calls)), "")
-                        hint_source = "H"
+                        if gt_turn:  # on a stop-correct turn (empty ground truth) H is plain N2: no hint
+                            hint = Hint(tuple(remaining_names(gt_turn, calls)), "")
+                            hint_source = "H"
                     else:
                         hint = diagnose(error_text=err.text[:ERROR_CHARS], failed_call=err, schemas=copy.deepcopy(tools),
                                         conversation=copy.deepcopy(messages))

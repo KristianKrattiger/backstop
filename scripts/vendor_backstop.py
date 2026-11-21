@@ -47,7 +47,7 @@ REFERENCED = [
 # own sha (it is edited here), it only requires the source sha to be recorded.
 DERIVED = [
     {"file": "diag/loop.py", "src": "stage2/loop2.py",
-     "note": "run_task2 body with decide_d (no explanation exit) replacing decide2, a diagnose/remaining_names "
+     "note": "run_task2 body with decide_d (no explanation exit) replacing decide2, a diagnose/remaining_names (H only on non-empty ground-truth turns) "
              "hint before each error refusal for arms D and H, and hint_names/hint_source/d_fired/family recorded."},
 ]
 
@@ -154,12 +154,15 @@ def write_sources(dst_root, rows, commit):
     ]
     for r in rows:
         lines.append("| " + " | ".join(f"`{r[k]}`" if k in BACKTICKED else r[k] for k in HEAD) + " |")
+    notes = [f"- `{r['file']}`: {r['note']}" for r in rows if r.get("note")]
+    if notes:
+        lines += ["", "Changes in derived files:", ""] + notes
     with open(os.path.join(dst_root, SOURCES), "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
 
 
 def read_sources(dst_root):
-    """Parse the SOURCES.md table into a list of row dicts."""
+    """Parse the SOURCES.md table into a list of row dicts (other lines, e.g. derived-file notes, are ignored)."""
     rows = []
     with open(os.path.join(dst_root, SOURCES), encoding="utf-8") as f:
         for line in f:

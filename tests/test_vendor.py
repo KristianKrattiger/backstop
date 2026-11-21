@@ -85,3 +85,20 @@ def test_check_skips_copy_sha_for_derived_but_requires_source_sha(tmp_path):
     (tmp_path / "d.py").unlink()
     vendor_backstop.write_sources(str(tmp_path), [row], "abc1234" + "0" * 33)
     assert vendor_backstop.check(str(tmp_path)) == ["d.py"]
+
+
+def test_derived_change_note_is_written_under_the_table(tmp_path):
+    (tmp_path / "d.py").write_text("x\n")
+    row = {"file": "d.py", "source": "x/y.py", "commit": "abc1234", "sha256": "-",
+           "source_sha256": "b" * 64, "status": "derived", "note": "swapped the gate; added hint fields."}
+    vendor_backstop.write_sources(str(tmp_path), [row], "abc1234" + "0" * 33)
+    text = (tmp_path / "SOURCES.md").read_text(encoding="utf-8")
+    assert "- `d.py`: swapped the gate; added hint fields." in text.split("\n| `d.py`")[1]
+    assert [r["file"] for r in vendor_backstop.read_sources(str(tmp_path))] == ["d.py"]
+    assert vendor_backstop.check(str(tmp_path)) == []
+
+
+def test_real_sources_md_describes_the_derived_change():
+    with open(os.path.join(ROOT, "SOURCES.md"), encoding="utf-8") as f:
+        text = f.read()
+    assert "- `diag/loop.py`: " in text.split("| `diag/loop.py`")[1]

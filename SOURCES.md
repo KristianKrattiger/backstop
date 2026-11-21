@@ -158,3 +158,7 @@ Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backsto
 | `backstop_core/gate2.py` | `backstop/gate2.py` | b7de6a6 | 5cf106d177d5205133436a9f26a46da53a8b6f51ce79c7073e6d23f426b7e910 | 99b11a45b2e785a755dad42cffff7b1946966ffe2a0a9e2bc76cfcd99ed9cacf | `copied-imports-rewritten` |
 | `adapters/bfcl/vendor/_dl/bfcl_eval-2026.3.23-py3-none-any.whl` | `adapters/bfcl/vendor/_dl/bfcl_eval-2026.3.23-py3-none-any.whl` | b7de6a6 | 30f2a57f392771bcc9031f5667eb0fc633c7d6b1a5da95180b750ba8d2456a67 | 30f2a57f392771bcc9031f5667eb0fc633c7d6b1a5da95180b750ba8d2456a67 | `referenced-not-copied` |
 | `diag/loop.py` | `stage2/loop2.py` | b7de6a6 | - | 8dfb112fc78155900bb69ee8d12233d8f4cddf4802358fc09a633479c6b832df | `derived` |
+
+Changes in derived files:
+
+- `diag/loop.py`: run_task2 body with decide_d (no explanation exit) replacing decide2, a diagnose/remaining_names (H only on non-empty ground-truth turns) hint before each error refusal for arms D and H, and hint_names/hint_source/d_fired/family recorded.

@@ -175,3 +175,27 @@ def test_call_failure_is_recorded_not_raised():
 
     rec = run_task_d(task(), "N2", "m", 0, chat=boom)
     assert rec["turns"][0]["end_reason"] == "call_failed"
+
+
+def test_h_gives_plain_n2_feedback_on_a_stop_correct_turn():
+    t = task()
+    t["ground_truth"] = [[]]  # empty ground-truth turn: stopping is right, nothing remains to be called
+    t["question"] = t["question"][:1]
+    rec = run_task_d(t, "H", "m", 0, chat=err_then_stop())
+    s = rec["turns"][0]["stops"][0]
+    assert s["kind"] == "error" and s["hint_names"] is None and s["hint_source"] is None
+    assert "To complete this request" not in s["feedback"] and "Every function" not in s["feedback"]
+    n2 = run_task_d(t, "N2", "m", 0, chat=err_then_stop())
+    assert s["feedback"] == n2["turns"][0]["stops"][0]["feedback"]
+
+
+def test_h_on_a_real_miss_set_stop_correct_turn_has_no_hint():
+    t = next(x for x in tasks.load_set("miss_func") if tasks.stop_correct_turns(x))
+    ti = tasks.stop_correct_turns(t)[0]
+    assert t["ground_truth"][ti] == []
+    # replay earlier turns with 'done' (accepted, no error), then error at the stop-correct turn
+    replies = [{"content": "done"} for _ in range(ti)] + [{"content": "", "tool_calls": [MV]}, {"content": "done"}]
+    rec = run_task_d(t, "H", "m", 0, chat=Script(*replies))
+    assert any(s["trigger"] for s in rec["turns"][ti]["stops"])  # the error is real, so the gate did refuse
+    for s in rec["turns"][ti]["stops"]:
+        assert s["hint_source"] is None and s["hint_names"] is None
