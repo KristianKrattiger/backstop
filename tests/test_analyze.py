@@ -344,6 +344,17 @@ def test_analyze_runs_on_smoke_files(tmp_path):
         assert key in text, key
 
 
+def test_report_prints_the_h3_rate_secondary_per_arm(tmp_path):
+    # registered secondary (PREREG section 8): backstop analyze.py H3 rate, study/smoke_report.py h3_rate
+    text = an.main(SMOKE, str(tmp_path / "r.txt"), label="smoke (exploratory)", pool=POOL)
+    recs = an.load_runs(SMOKE)
+    A = an.sr.by_arm(recs)
+    line = next(l for l in text.splitlines() if "H3 rate" in l)
+    for arm in ("N0", "N2", "D", "H"):
+        h = an.sr.h3_rate(A[arm])
+        assert f"{arm} {h['pass']}/{h['trigger']}" in line, (arm, line)
+
+
 def test_measure_and_smoke_complete(tmp_path):
     import json as _json
     fired = stop(1, fired=True, names=["g"])

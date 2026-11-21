@@ -22,7 +22,7 @@ Confirmatory (qwen2.5:7b, test split, branched execution):
   Verdict: spec 5.5 table, verbatim. Precedence (designer's call, PLANNING): guardrail fail -> "Gain not clean" first,
   then H1 fail -> "Kill rule", then H2.
 Registered, not verdict-bearing: P3 transport (`transport`, `transport_clause`), P4 G1b spillover (`g1b`), P5 G2 robust
-form (`g2_robust`). Secondary: D vs N2 task success, D vs H, by family, D precision/coverage, stopped-again rates.
+form (`g2_robust`). Secondary: D vs N2 task success, D vs H, by family, D precision/coverage, stopped-again rates, the H3 rate.
 """
 import argparse
 import glob
@@ -472,6 +472,9 @@ def build_report(records, tasks, label):
       f"{_frac(d['hits'], d['fired'])}")
     P("  stopped again (nudged turns whose mechanism is stopped_again): " + ", ".join(
         f"{a} {_frac(*stopped_again(A[a]))}" for a in ARMS if a in A and a != "N0"))
+    P("  analyze.py H3 rate (backstop's older recovery measure: checked-and-pass over every clean-history trigger "
+      "turn, no refusal condition; study/smoke_report.py h3_rate): " + ", ".join(
+          f"{a} {_frac(h['pass'], h['trigger'])}" for a in ARMS if a in A for h in [sr.h3_rate(A[a])]))
     return "\n".join(L) + "\n"
 
 

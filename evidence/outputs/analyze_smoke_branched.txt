@@ -37,3 +37,4 @@ SECONDARY (reported, not tested for the verdict; raw p, no correction)
     stop_correct     N0 11/24; N2 11/24 r 0/5; D 13/24 r 3/6; H 14/24 r 5/6
   D precision and coverage (ground truth after the run): fire rate (coverage) over D-arm error refusals 15/49 = 0.306; precision (fired hints naming >= 1 remaining GT name) 10/15 = 0.667
   stopped again (nudged turns whose mechanism is stopped_again): N2 19/27 = 0.704, D 13/28 = 0.464, H 6/26 = 0.231
+  analyze.py H3 rate (backstop's older recovery measure: checked-and-pass over every clean-history trigger turn, no refusal condition; study/smoke_report.py h3_rate): N0 0/19 = 0.000, N2 1/18 = 0.056, D 7/20 = 0.350, H 9/20 = 0.450
