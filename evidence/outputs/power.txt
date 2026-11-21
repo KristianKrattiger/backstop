@@ -49,3 +49,9 @@ SENSITIVITY (not used for n; H2 power at the recommended n by discordance, and H
   H1 n at coverage 0.7, r_N2 0.20: 225 (fired-turn recovery 0.486)
   H1 n at coverage 1.0, r_N2 0.15: 175 (fired-turn recovery 0.400)
   H1 n at coverage 1.0, r_N2 0.20: 250 (fired-turn recovery 0.400)
+
+ANALYTIC H2 POWER AND MDE AT THE CANDIDATE N (exact one-sided McNemar at 0.025, power target 0.8; the owner picks the registered N from these; GPU h at the measured minutes per task)
+  N 275 (4.4 GPU h): H2 power at +0.05 0.850 (measured disc 0.075), 0.400 (disc upper bound 0.199); MDE 0.050 / 0.080
+  N 675 (10.9 GPU h): H2 power at +0.05 0.999 (measured disc 0.075), 0.824 (disc upper bound 0.199); MDE 0.035 / 0.050
+  N 1000 (16.1 GPU h): H2 power at +0.05 1.000 (measured disc 0.075), 0.940 (disc upper bound 0.199); MDE 0.030 / 0.045
+  N 1500 (24.1 GPU h): H2 power at +0.05 1.000 (measured disc 0.075), 0.991 (disc upper bound 0.199); MDE 0.025 / 0.035

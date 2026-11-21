@@ -1188,3 +1188,27 @@ def test_launcher_spawned_child_refuses_when_the_lock_is_held(tmp_path, monkeypa
         with pytest.raises(RuntimeError, match="already running"):
             run.cmd_run(args(limit=1, stdout_is_log=True), runs=runs, chat=det_chat)
     assert all_keys(tmp_path) == []
+
+
+# ---- fix round (PREREG review): Python version provenance, guard before resume writes ---------------------------------
+
+def test_cmd_run_records_the_python_version_in_status_and_run_log(tmp_path, monkeypatch):
+    import sys as _sys
+    runs = str(tmp_path)
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert run.load_state(runs)["python"] == _sys.version
+    log = chr(10).join(lines_in(run.run_log_path(runs)))
+    assert "python " + _sys.version.split()[0] in log
+
+
+def test_cmd_resume_refuses_on_mismatch_before_touching_the_flag_or_logs(tmp_path, monkeypatch):
+    runs = str(tmp_path)
+    open(run.flag_path(runs), "w").close()
+    monkeypatch.setattr(run, "guard_confirmatory", _refuse)
+    launched = []
+    with pytest.raises(SystemExit):
+        run.cmd_resume(args(pool=None, models=None, arms=None, seeds=None), runs=runs,
+                       launcher=lambda a, r: launched.append(a), alive=lambda pid: False)
+    assert os.path.exists(run.flag_path(runs))
+    assert not os.path.exists(run.pause_log_path(runs)) and launched == []

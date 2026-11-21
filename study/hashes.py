@@ -9,7 +9,9 @@ Adapted from backstop study/hashes.py (commit b7de6a6): same table format and ch
 
 Frozen (paths relative to the repo root):
   CODE        the fixed files below, plus every file matched by CODE_GLOBS: rule D and the gate (diag), the generator
-              (gen, recursive), the BFCL adapter and simulator, the copied backstop core, and the tests
+              (gen, recursive), the BFCL adapter, simulator and vendored mpmath, the copied backstop core, and the
+              tests; tests/test_hashes.py checks that every project module study/run.py and study/analyze.py can
+              import is in the list
   DATA_DIR    every file under the vendored BFCL data, recursive
 `__pycache__` is never frozen. study/PREREG.md itself is not in the table (it holds the table).
 """
@@ -27,10 +29,14 @@ END = "<!-- hashes:end -->"
 
 CODE = ([f"study/{n}.py" for n in ("analyze", "power", "margins", "seeds", "run", "runlib", "smoke_report",
                                    "stattests", "smoke", "hashes")]   # stattests: analyze; smoke: run.load_tasks
+        + ["study/__init__.py"]                                         # package marker (imported)
         + ["scripts/build_pool.py"]                                     # draws the test pool from the seed rule
+        + ["scripts/dev_eval_d.py"]                                     # smoke_report imports its error classes
+        + ["pools/generator_dev.jsonl"]                                 # test pool draw excludes its tasks
         + ["SOURCES.md", "conftest.py", "pytest.ini", "requirements.txt"])  # provenance, test and env config
 CODE_GLOBS = ["diag/*.py", "gen/**/*.py", "adapters/bfcl/*.py", "backstop_core/*.py",
-              "adapters/bfcl/vendor/bfcl/sim/*.py", "tests/test_*.py"]
+              "adapters/bfcl/vendor/bfcl/sim/*.py", "adapters/bfcl/vendor/pylib/**/*.py",  # pylib: mpmath, run by
+              "tests/test_*.py"]                                                             # sim/math_api.py
 DATA_DIR = "adapters/bfcl/vendor/bfcl/data"
 LINE = re.compile(r"^- `([^`]+)` ([0-9a-f]{64})$", re.M)
 

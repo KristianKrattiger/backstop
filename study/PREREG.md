@@ -62,26 +62,28 @@ Hypotheses:
   `multi_call`, and `stop_correct` (spec 5.2; `gen/families/`).
 - **Mix (`gen/mix.py`, measured block; rules and counts in `evidence/outputs/mix_calibration.txt`):**
   - `MIX` (share of tasks per family) = conversion 0.0578, id_chains 0.11, read_write 0.0321, multi_call
-    0.0358, preconditions 0.1497, navigation 0.0622, stop_correct 0.5524 (`gen/mix.py` lines 20-23;
+    0.0358, preconditions 0.1497, navigation 0.0622, stop_correct 0.5524 (`gen/mix.py` `MIX`;
     `mix_calibration.txt` line 91). The six call-type families are in proportion to their labelled BFCL base
     turns; stop_correct follows from `STOP_CORRECT_SHARE`.
   - `PREREQ_TURN_RATE` (per family, the chance a turn has a prerequisite the model could skip) = conversion
     0.4891, id_chains 0.12, read_write 0.3137, multi_call 0.7018, preconditions 0.2059, navigation 0.2626,
-    each the share of that family's BFCL base turns with prerequisite structure (`gen/mix.py` lines 24-27;
+    each the share of that family's BFCL base turns with prerequisite structure (`gen/mix.py` `PREREQ_TURN_RATE`;
     `mix_calibration.txt` lines 38-46).
   - `STOP_CORRECT_SHARE` = 0.1567 of turns: a **registered choice**, the share of miss turns in backstop's
     confirmatory set (150 base / 150 miss_func / 150 miss_param by design, 306/1953 turns), not a natural
-    BFCL rate (`gen/mix.py` line 30; `mix_calibration.txt` lines 97-99).
-  - `TURN_WEIGHTS` = {2: 40, 3: 50, 4: 50, 5: 43}, BFCL base tasks by turn count (`gen/mix.py` lines 31-33).
+    BFCL rate (`gen/mix.py` `STOP_CORRECT_SHARE`; `mix_calibration.txt` lines 97-99).
+  - `TURN_WEIGHTS` = {2: 40, 3: 50, 4: 50, 5: 43}, BFCL base tasks by turn count (`gen/mix.py`
+    `TURN_WEIGHTS`).
   - Every other generator parameter is tagged in `gen/mix.py` as either `measured` or `designer default
     (not measurable on BFCL)`; one is a designer override of a measured rate
-    (`multi_call.plain_names_folder_rate` 0.85 against BFCL's 0.3333, for separability; `gen/mix.py` line 213).
+    (`multi_call.plain_names_folder_rate` 0.85 against BFCL's 0.3333, for separability; `gen/mix.py`
+    `PARAMS['multi_call']`).
     All are frozen by the hash table.
 - **Phrasing:** templates only, multiple phrasings per intent, slot fills from the seed; no LLM paraphrase
   in the confirmatory pool (spec 5.2; `docs/PLANNING.md` line 33).
 - **Splits (spec 5.1):** dev = BFCL's 200 base scenarios, their miss_func/miss_param variants and all
   backstop run files (used to build D and calibrate the mix; spent). Generator-dev = generator output from
-  `DEV_SEEDS` = seeds 0 to 99,999 (`study/seeds.py` line 12), used for building and smoke tests, never for
+  `DEV_SEEDS` = seeds 0 to 99,999 (`study/seeds.py` `DEV_SEEDS`), used for building and smoke tests, never for
   the hypotheses. Test = generator output from seeds drawn after registration (below). External = one outside
   benchmark, exploratory only (section 12).
 - **Seed rule for the test split (`study/seeds.py`):** the first 16 hex digits of the registration
@@ -104,21 +106,24 @@ Hypotheses:
   warning if they change between sessions of the run. `status.json` is committed with the run files. The
   values are not known until the run starts.
 - Native `/api/chat` with tools; temperature 0.2, `num_ctx` 12288, `num_predict` 1024, seed 1, at most
-  20 model steps per user turn (refusals count), 300 s timeout (`adapters/bfcl/loop.py` line 14, copied from
+  20 model steps per user turn (refusals count), 300 s timeout (`adapters/bfcl/loop.py` `NUM_CTX, TEMP, NUM_PREDICT, MAX_STEPS, TIMEOUT`, copied from
   backstop; see section 13 on the spec's "temperature 0").
 - System prompt (every arm): "You are a helpful assistant that completes the user's requests by calling
   the available functions. Call functions as needed. When the request is complete, reply briefly without
-  calling a function." (`adapters/bfcl/loop.py` lines 16-17).
-- A failed or unparseable model call ends that turn; the task continues with the next user turn. Only
-  structured `tool_calls` are calls.
-- Python 3.12.10; numpy 2.5.1, scipy 1.18.0, pytest 9.1.1 (`requirements.txt`).
+  calling a function." (`adapters/bfcl/loop.py` `SYSTEM`).
+- Only structured `tool_calls` are calls. Inside the loop a failed or unparseable model call ends that turn
+  (`call_failed`). The supervisor never keeps such a record: `runlib.execute_run` redoes the whole (task, arm)
+  run up to 3 times in all; a record with a failed model call is never written, and if all 3 attempts fail the
+  supervisor stops (`ModelUnavailable`) so a `--resume` redoes exactly that run.
+- Python version: recorded by `study/run.py` at run start (`sys.version`, in `status.json` and `run.log`,
+  next to the Ollama provenance). Library pins: numpy 2.5.1, scipy 1.18.0, pytest 9.1.1 (`requirements.txt`).
 
 ## 4. The stop gate and the arms (exact wording)
 
 The gate runs at every stop. Decision order (`diag/gate.py` `decide_d`):
 1. **Format repair (every arm):** if the reply looks like a tool call written as text (it contains `"name"`
    and `"arguments"` or `"parameters"`) and fewer than 2 format refusals were made this turn, refuse with
-   FORMAT (`backstop_core/gate2.py` lines 16-20).
+   FORMAT (`backstop_core/gate2.py` `FORMAT`, `MAX_FORMAT_REFUSALS`, `looks_like_toolcall`).
 2. N0 accepts.
 3. No unresolved error: accept.
 4. Two error refusals already made this turn (the error budget): accept.
@@ -133,11 +138,11 @@ The gate runs at every stop. Decision order (`diag/gate.py` `decide_d`):
 
 Exact text (the `{...}` slots are filled at run time):
 - FORMAT: `You wrote a function call as text, so it did not run. To call a function, use the tool-calling interface instead of writing it in your reply.`
-- TARGETED (backstop `core.TARGETED`, verbatim; `backstop_core/core.py` lines 12-15): `The call {name} returned an error: {error} It has not been resolved. Fix it and continue, or tell me why it cannot be done.`
+- TARGETED (backstop `core.TARGETED`, verbatim; `backstop_core/core.py` `TARGETED`, `ERROR_CHARS`): `The call {name} returned an error: {error} It has not been resolved. Fix it and continue, or tell me why it cannot be done.`
   `{error}` is the error text cut to 300 characters, of the most recent unresolved call.
-- D appends: ` To complete this request you still need to call: {names}. ({reason})` (`diag/gate.py` lines 18, 46).
+- D appends: ` To complete this request you still need to call: {names}. ({reason})` (`diag/gate.py` `HINT`, `decide_d`).
   `{names}` is one to three function names from D; `{reason}` is one of five fixed sentences
-  (`diag/diagnose.py` lines 89-95):
+  (`diag/diagnose.py` `REASONS`):
   - "the function called does not exist; a function with a similar name does"
   - "the error says you must log in or authenticate first"
   - "the error states a condition that must hold first, and the named function matches it"
@@ -145,8 +150,8 @@ Exact text (the `{...}` slots are filled at run time):
   - "the file or directory was not found where you looked; navigate to it or locate it first"
 - H appends ` To complete this request you still need to call: {names}.` with the ground-truth names not
   yet called in the turn, or, when none remain, ` Every function this request needs has been called, but at
-  least one call needs different arguments.` (`adapters/bfcl/loop_p.py` lines 29-31). On a stop-correct turn
-  H sends N2's message with no hint (`diag/loop.py` line 82).
+  least one call needs different arguments.` (`adapters/bfcl/loop_p.py` `HINT`, `HINT_NONE`). On a stop-correct turn
+  H sends N2's message with no hint (`diag/loop.py` `run_task_d`).
 
 **Rule D** (`diag/diagnose.py`, frozen): a deterministic function of the error text, the failed call, the
 tool schemas visible at that step and the conversation. It never reads ground truth, task metadata, the
@@ -195,18 +200,18 @@ noise that arises before the arms are treated differently.
 ## 7. Registered analysis (`study/analyze.py`; confirmatory)
 
 Unit is the task; every test pairs arms by task. Bootstrap: 10,000 draws, numpy `default_rng(20261121)`
-(`study/analyze.py` lines 48-49).
+(`analyze.BOOT`, `analyze.SEED`).
 
 - **H1:** r_D and r_N2 over class-B refused turns. lb_D = 5th percentile of the paired task bootstrap of
   r_D (tasks resampled once per draw, the same draw for both arms; a draw with no class-B refused turn counts
   as 0), i.e. a one-sided 95% lower bound. D > N2: from the same bootstrap, p = (draws with r_D - r_N2 <= 0
   or undefined, + 1) / 10,001, a percentile-bootstrap inversion (backstop's `recovery_test` convention).
-  **H1 holds if lb_D >= 0.24 and its Holm-adjusted p < 0.05** (`study/analyze.py` lines 136-160).
+  **H1 holds if lb_D >= 0.24 and its Holm-adjusted p < 0.05** (`analyze.h1`, `analyze.h1_ok`, `analyze.H1_FLOOR`).
 - **H2:** exact one-sided McNemar on paired task success, D vs N0 (b = D passes and N0 fails, c = the
   reverse; binomial test of b against b + c at 0.5, p = 1 if b + c = 0). **H2 holds if its Holm-adjusted
-  p < 0.05** (`study/analyze.py` lines 165-180; `study/stattests.py`).
+  p < 0.05** (`analyze.h2`; `stattests.mcnemar_one_sided`).
 - **Holm** over the two p-values (H1, H2), family-wise alpha 0.05 (backstop `holm`, copied;
-  `study/analyze.py` lines 68-74).
+  `analyze.holm`).
 - **G1 holds** if D's pushed-stop share <= N2's share + **0.1634** AND D's one-sided 95% Wilson upper bound
   (z = 1.6449) <= **0.1390**. No stop-correct turns counts as a fail. Margin 0.1634 = backstop stage 1
   llama3.1:8b N2 minus N0, 50/306 - 0/306, the largest of four candidates
@@ -232,13 +237,13 @@ Unit is the task; every test pairs arms by task. Bootstrap: 10,000 draws, numpy 
 
 **Precedence (designer's call, `docs/PLANNING.md` lines 36 and 45):** when both apply, "Gain not
 clean (as in stage 1)" wins over "Kill rule": a guardrail failure is read first, then H1, then H2
-(`study/analyze.py` `verdict`, lines 78-83). A consequence to know before registering: an H2 gain with H1
+(`analyze.verdict`, `analyze.VERDICTS`). A consequence to know before registering: an H2 gain with H1
 failing reads "Kill rule".
 
 **Transport clause (registered, printed beside the verdict, not verdict-bearing; Amendment 1 P3):** if H1
 holds but the lower bound of D's recovery post-stratified to a skipped-prerequisite share of 0.37 is below
 0.24 (or undefined), the verdict line carries the fixed clause **"holds at the generator's mix; not shown at
-backstop's mix"** (`study/analyze.py` `transport_clause`, lines 308-313). Why: D's advantage sat in
+backstop's mix"** (`analyze.transport_clause`, `analyze.TRANSPORT_CLAUSE`). Why: D's advantage sat in
 skipped-prerequisite turns, and the generator has more of them than backstop measured (section 11).
 
 Command (after the run files are committed with their sha256): `python -X utf8 study/analyze.py --label
@@ -248,8 +253,7 @@ confirmatory --runs study/runs --pool pools/test.jsonl --out study/analysis/repo
 
 - **Transport strata (P3):** D recovery among class-B refused turns whose error is a skipped prerequisite
   (backstop's error class) and among the rest, each with a one-sided 95% task-bootstrap lower bound; and D
-  recovery post-stratified to skipped shares 0.37, 0.41 and 0.45 (`SKIPPED_SHARES`, `study/analyze.py`
-  line 54), with lower bounds.
+  recovery post-stratified to skipped shares 0.37, 0.41 and 0.45 (`analyze.SKIPPED_SHARES`), with lower bounds.
 - **G1b spillover (P4):** for stop-correct turns refused in D, the pass rate of the next checked turn in D
   against the same task-turn in N0 (under branching these are the same turns); and turns failed with an
   empty model response, per arm.
@@ -264,8 +268,9 @@ confirmatory --runs study/runs --pool pools/test.jsonl --out study/analysis/repo
 - **Absorbing-failure refit** (spec section 7): backstop's absorbing-failure model refitted on the
   confirmatory runs (N0 reference, N2 treated), and the recovery it implies for an 8-point gain, reported
   next to the registered 0.24. Command: `python -X utf8 study/smoke_report.py --runs study/runs --pool
-  pools/test.jsonl --model qwen2.5:7b --out study/analysis/smoke_report_confirmatory.txt`, section 10 of its
-  output (`study/smoke_report.py` `load_records` reads run.py's `_s<seed>` file names). On the branched smoke
+  pools/test.jsonl --model qwen2.5:7b --label "confirmatory (test split)" --out
+  study/analysis/smoke_report_confirmatory.txt`, section 10 of its output (with `--label` the header names the
+  data instead of the smoke's "generator-dev, exploratory" lines) (`study/smoke_report.py` `load_records` reads run.py's `_s<seed>` file names). On the branched smoke
   the refit implied 0.277 (`smoke_branched_report.txt` line 75; exploratory).
 
 ## 9. Power and n (`study/power.py`, `evidence/outputs/power.txt`)
@@ -281,8 +286,20 @@ all four arms. GPU h = n x 0.965 / 60 (`power.txt` line 18).
   n = 675 at its Wilson upper bound 0.199 (line 16).
 - At n = 675: H2 power at +0.05 is 0.999 at the measured discordance and **0.824 at the upper bound** (the
   pessimistic case); minimum detectable H2 gain (MDE, power 0.80) 0.035 and 0.050 (line 23; sensitivity
-  lines 39-43). At n = 2775, the most that fits 45 h: 0.015 and 0.025 (line 21). MDE at n = 1000 and 1500:
-  not computed. A null H2 reads as "no gain of at least the MDE", not "no effect" (Amendment 1 P2).
+  lines 39-43). At n = 2775, the most that fits 45 h: 0.015 and 0.025 (line 21).
+- **At every candidate N** (exact one-sided McNemar at 0.025, power 0.80; `power.txt` lines 53-57):
+
+| N | GPU h | H2 power at +0.05, measured disc 0.075 | same, disc upper bound 0.199 | MDE (measured / upper bound) |
+|---|---|---|---|---|
+| 275 | 4.4 | 0.850 | 0.400 | 0.050 / 0.080 |
+| 675 | 10.9 | 0.999 | 0.824 | 0.035 / 0.050 |
+| 1000 | 16.1 | 1.000 | 0.940 | 0.030 / 0.045 |
+| 1500 | 24.1 | 1.000 | 0.991 | 0.025 / 0.035 |
+
+  A null H2 reads as "no gain of at least the MDE at the registered N", not "no effect" (Amendment 1 P2).
+- **Superseded lines in `power.txt`:** "RECOMMENDED n = 675" (line 22) and "test pool needed: build_pool --k
+  810" (line 24) are the planning output of `study/power.py`. The registered N is the owner's (section 9C) and
+  the pool is k = 3,000 (section 2).
 
 **B. Guardrail and verdict pass probability** (`power.txt` lines 28-36). **Exploratory.** Each of 1,000
 replicates draws n tasks with replacement from the 40 branched-smoke tasks and applies the registered
@@ -309,12 +326,12 @@ larger n does its bootstrap bound fall under the ceiling reliably.
 
 **C. n: OWNER DECISION (placeholder N).** Options, all within the 45 h cap (spec section 3):
 
-| N | GPU h | P("Deployable ..." given the smoke's rates; optimistic) | Basis |
-|---|---|---|---|
-| 275 | 4.4 | 0.476 | joint H1/H2 n at the measured discordance |
-| 675 | 10.9 | 0.826 | joint H1/H2 n at the discordance's upper bound (earlier recommendation, ledger line 140) |
-| 1000 | 16.1 | 0.929 | **designer's recommendation**: guardrail pass probability above 0.9 at 16.1 GPU h |
-| 1500 | 24.1 | 0.982 | more margin on G2 |
+| N | GPU h | P("Deployable ..." given the smoke's rates; optimistic) | H2 MDE (measured / upper bound) | Basis |
+|---|---|---|---|---|
+| 275 | 4.4 | 0.476 | 0.050 / 0.080 | joint H1/H2 n at the measured discordance |
+| 675 | 10.9 | 0.826 | 0.035 / 0.050 | joint H1/H2 n at the discordance's upper bound (earlier recommendation, ledger line 140) |
+| 1000 | 16.1 | 0.929 | 0.030 / 0.045 | **designer's recommendation**: guardrail pass probability above 0.9 at 16.1 GPU h |
+| 1500 | 24.1 | 0.982 | 0.025 / 0.035 | more margin on G2 |
 
 **Registered N = [OWNER DECISION: ____ ]** (GPU h = N x 0.965 / 60). The test pool stays k = 3,000 for any
 of these.
@@ -325,16 +342,19 @@ of these.
   --models qwen2.5:7b --arms N0,N2,D,H --seeds 1 --limit N`. `--limit N` runs the first N tasks of the
   3,000-task pool in file order (`study/smoke.py` `load_tasks`; ledger ruling line 155).
 - **Runner safety:** `study/run.py run` and `launch` refuse to start unless this file exists and `python
-  study/hashes.py --check` passes (`guard_confirmatory`). Only one runner can exist: it holds an OS lock on
+  study/hashes.py --check` passes (`guard_confirmatory`); `resume` runs the same check before it touches the
+  pause flag or any log. Only one runner can exist: it holds an OS lock on
   `study/runs/RUNNER.lock` (msvcrt byte lock on Windows, flock elsewhere) for its whole life; the OS frees it
   when the runner exits or dies, and `status`, `launch` and `resume` probe that lock (`acquire_lock`).
-- At run start the runner records the Ollama server version and the model digest in `status.json` and
-  `run.log` (section 3).
+- At run start the runner records the Ollama server version, the model digest and the Python version in
+  `status.json` and `run.log` (section 3).
 - Files: `study/runs/qwen2.5-7b_<arm>_s1.jsonl`, `study/runs/responses_qwen2.5-7b_s1.jsonl` (the response
   cache) and `study/runs/status.json`, created exclusively, resumed by task id, never edited. A run stopped by
   the machine is resumed, not restarted; pausing happens only between tasks. Run files and `status.json` are
   committed with their sha256 before any analysis.
-- Order of work after the run (spec 5.7): commit run files and hashes; run the analysis; write
+- Order of work after the run (spec 5.7): commit run files and hashes; `python study/hashes.py --check`;
+  run the analysis (with `--label confirmatory`, `study/analyze.py` repeats the hash check and refuses on a
+  mismatch); write
   `study/RESULTS.md` with the registered verdict first, verbatim, then the registered secondaries, then
   exploratory sections, each labelled.
 
@@ -349,8 +369,8 @@ of these.
   vs 13 post-fork wrong actions, line 24). `power.txt` line 26 calls this bound "unstable"; under the
   registered rule it is a fail.
 - **G1 also failed** on the smoke: D 1/24 pushed stops, the same share as N2, but the Wilson upper bound of
-  1/24 is 0.1669, above the 0.1390 ceiling (line 10). With 24 stop-correct turns the bound cannot fall below
-  the ceiling even at a small count. The resampling estimate in section 9B puts P(G1) at 0.999 or more
+  1/24 is 0.1669, above the 0.1390 ceiling (line 10). With 24 stop-correct turns G1 passes only at 0/24
+  (Wilson upper 0.1013, `stattests.wilson_upper(0, 24)`); one pushed stop fails it. The resampling estimate in section 9B puts P(G1) at 0.999 or more
   for every n from 275 up (`power.txt` lines 31-36).
 - Transport on the smoke: skipped-prerequisite recovery 6/10, other 1/5; post-stratified to 0.37: 0.348,
   lower bound 0.139 (lines 16-18). Had H1 passed, the transport clause would have applied.
@@ -378,13 +398,14 @@ Evidence row). On generator-dev smokes (exploratory): fire rate 9/39 = 0.231, pr
   from the one the family writes (log-ins, price reads) (`mix_calibration.txt` lines 86-88; ledger "Task 7:
   Ruling" line 101). Family labels mean less than their names suggest.
 - **STOP_CORRECT_SHARE 0.157 is a registered choice** (section 2), which makes stop_correct 55% of tasks.
-- **read_write's family weight 0.0321 is measured** (`gen/mix.py` line 21), so read_write is rare by design
+- **read_write's family weight 0.0321 is measured** (`gen/mix.py` `MIX`), so read_write is rare by design
   and reported descriptively only.
 - **Skipped prerequisites are over-represented, which flatters D:** among refused class-B turns in N2, the
   skipped-prerequisite share was 8/13 in the smoke (`smoke_report.txt` line 58; Wilson 95% [0.355, 0.823],
   `smoke_followup.txt` line 35) and 10/13 in the branched smoke (`smoke_branched_report.txt` line 58),
   against backstop's 37-45% (stage 1 N1/N2, `mix_calibration.txt` lines 125-133). D's smoke advantage sat
-  entirely in those turns (`smoke_followup.txt` section D, lines 28-30). Hence the transport clause and
+  almost entirely in those turns: on other turns D recovered 1/4 against N2's 1/5 (`smoke_followup.txt`
+  section D, lines 28-30). Hence the transport clause and
   strata (sections 7, 8).
 - **Silent prerequisite turns:** some prerequisite turns give a wrong end state with no error (all
   read_write prerequisite turns; some navigation and conversion turns). They never trigger the gate and so
@@ -416,7 +437,7 @@ Known limits:
 
 Source disagreements found while drafting (resolved here as stated; the owner may change any):
 - **Temperature:** spec section 3 says "temperature 0, as before"; the frozen code uses 0.2
-  (`adapters/bfcl/loop.py` line 14), as backstop did. This draft registers 0.2, the value every smoke used.
+  (`adapters/bfcl/loop.py` `TEMP`), as backstop did. This draft registers 0.2, the value every smoke used.
 - **Pool size:** resolved by ledger ruling line 155: k = 3,000 (the spec's floor), replacing the plan's
   n x 1.2.
 - **D vs H wording:** see section 4 (D adds a reason clause).
@@ -453,13 +474,20 @@ differs from the table below.
 ## 15. Frozen materials (sha256, CRLF normalized to LF)
 
 Generated by `python study/hashes.py --write`; verified by `python study/hashes.py --check`. Not typed by
-hand. Covered: `study/{analyze,power,margins,seeds,run,runlib,smoke_report,stattests,smoke,hashes}.py`,
-`scripts/build_pool.py`, `diag/*.py`, `gen/**/*.py`, `adapters/bfcl/*.py`, `backstop_core/*.py`, the BFCL
-simulator `adapters/bfcl/vendor/bfcl/sim/*.py`, `tests/test_*.py`, `SOURCES.md`, `conftest.py`, `pytest.ini`,
-`requirements.txt`, and every file under `adapters/bfcl/vendor/bfcl/data/`.
+hand. Covered: `study/{__init__,analyze,power,margins,seeds,run,runlib,smoke_report,stattests,smoke,hashes}.py`,
+`scripts/build_pool.py`, `scripts/dev_eval_d.py` (imported by `study/smoke_report.py`; its error classes
+decide the transport strata), `pools/generator_dev.jsonl` (the test-pool draw excludes its tasks), `diag/*.py`,
+`gen/**/*.py`, `adapters/bfcl/*.py`, `backstop_core/*.py`, the BFCL simulator
+`adapters/bfcl/vendor/bfcl/sim/*.py`, the vendored mpmath `adapters/bfcl/vendor/pylib/**/*.py` (run by
+`sim/math_api.py`), `tests/test_*.py`, `SOURCES.md`, `conftest.py`, `pytest.ini`, `requirements.txt`, and
+every file under `adapters/bfcl/vendor/bfcl/data/`. `tests/test_hashes.py` walks the imports of `study/run.py`
+and `study/analyze.py` and fails if any project module they can reach is missing from this table. Not
+frozen: scripts that only produced evidence files (`scripts/calibrate_mix.py`, `scripts/smoke_followup.py`,
+`scripts/vendor_backstop.py`); their outputs enter the study through frozen files (`gen/mix.py`) or are
+cited text.
 
 <!-- hashes:begin (generated by python study/hashes.py --write; do not edit) -->
-- `SOURCES.md` ddf23911b13b6db49bddfecae320eed6170f210469112ce43647479e0d9c533a
+- `SOURCES.md` 8fada2959c82b9b6899e2d99c53c8659463aa8155c2223431dd81b03c936412d
 - `adapters/bfcl/bfcl_env.py` e850c4948c8b66c32cfd9701118e2f88f6230e4528da81a364af5c9b4a06138c
 - `adapters/bfcl/canonical.py` 1b643d1ac39c914937d55c87ded84d2413e5d42b966c7053d846524b35e0873a
 - `adapters/bfcl/loop.py` de4ed36dec3df189b800ed9d28a8321fa0b96139f92a9ea615bab7772ab31e42
@@ -494,6 +522,99 @@ simulator `adapters/bfcl/vendor/bfcl/sim/*.py`, `tests/test_*.py`, `SOURCES.md`,
 - `adapters/bfcl/vendor/bfcl/sim/trading_bot.py` fba89b12d465e56a80f5aed3789cdd5791b2feeafdc7c4efb379a054f7b24feb
 - `adapters/bfcl/vendor/bfcl/sim/travel_booking.py` 67194fef7b51fc6bde8353f93d30bef3722762d940fe4d4d9993651041c26fe3
 - `adapters/bfcl/vendor/bfcl/sim/vehicle_control.py` c1feefb65a5f70f001ea608e9322833f16c84436f377e812718a31b450433139
+- `adapters/bfcl/vendor/pylib/mpmath/__init__.py` a7314b1585a129e7aa797300d2d897c43e7ce67c162a0303607019a30ab3d12c
+- `adapters/bfcl/vendor/pylib/mpmath/__main__.py` 1613050492e94ee87aef257e4cbadc065388eebb40b3fdcdca3b099477ee08aa
+- `adapters/bfcl/vendor/pylib/mpmath/_interactive.py` 4fccb6027f4f447604befdd887e8d51ba34649a061dac726d83a69dc62421ec8
+- `adapters/bfcl/vendor/pylib/mpmath/_version.py` 1c595a7f4fefef51b9e2d9a8d362394aad2f8398d20269b6b7ae03a22cd8ed4b
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/__init__.py` 500802209d5899a7b24eaa4dce306509919e2332ed51930412997df5558d8eeb
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/approximation.py` 9c84f5900613909a8e526df10b564dc6e7a1c6cd656bf9e646738b59cf849346
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/calculus.py` fefe1eb29e05cb5ea06028a2732ae989d27ece4ef642ffa2225fd62ec5997bf4
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/differentiation.py` b228eeca5d6afca33460879d17488f5eac340c8755a8ac5537e307d9ba23aaf6
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/extrapolation.py` 27f480f76d34a1eb1a4caacd2d3554d6b51e6fd4b00601c59b35f0fabf935e80
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/inverselaplace.py` 75da1069f4543ebec7b2748a65a91680947d1317ccd06432de26c571c15d2b7b
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/odes.py` c69a53d1b703241c0935e8252ee5de296412e3b3f9e096adf9ff6485e4440e11
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/optimization.py` 3e2f4b906ae057d25214818bd99e408d8d7ee467012c3fed852025601ae35356
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/polynomials.py` 492c735aa033430650bba1c90d5e851c22dbe4d948cf6e4569ccce3a70c5b552
+- `adapters/bfcl/vendor/pylib/mpmath/calculus/quadrature.py` 1c14e14a30003de2420d033d2161eddfa89385bcf158f137ba78001604f05029
+- `adapters/bfcl/vendor/pylib/mpmath/ctx_base.py` c5e836a24f3166cfe643aafbbbd3767967bce969f741332d7bd1978a79e5634d
+- `adapters/bfcl/vendor/pylib/mpmath/ctx_fp.py` ddf20becc22019a4ede00cf774b13548599b5c8858ef8a4ab4f284fb921fc498
+- `adapters/bfcl/vendor/pylib/mpmath/ctx_iv.py` db802e0ffc8cd8232c66858765b1ec385e2068895f587682bc6a8878b24ec5ba
+- `adapters/bfcl/vendor/pylib/mpmath/ctx_mp.py` e16b0facbe7e4a4120cab9af09629b32f008f199cbd6f98ed3bee6676e2d4d04
+- `adapters/bfcl/vendor/pylib/mpmath/ctx_mp_python.py` 34835b72ea3226436f836620bbbcaa3b950ae7da9a932f52227ba4769f98a9ce
+- `adapters/bfcl/vendor/pylib/mpmath/function_docs.py` a93c8182de53120cab19bef27376de3bee37a7824b282a6a1d0057bd4bd04c3e
+- `adapters/bfcl/vendor/pylib/mpmath/functions/__init__.py` 61755d86abfee8b2a6e9caf9c71b53353b6e0fdcc33ca19097c1a64b4c73db1a
+- `adapters/bfcl/vendor/pylib/mpmath/functions/bessel.py` 06d1aa7b500e22c04a09ff9aec4ec1304b8ec54d76d67df914e75045b9db3927
+- `adapters/bfcl/vendor/pylib/mpmath/functions/elliptic.py` d7283614d2e43839686766927644a59dfe76fbf4f000dc81dc972b8fdcfd4e49
+- `adapters/bfcl/vendor/pylib/mpmath/functions/expintegrals.py` 406ee14f40a5b43ef9fad70b62fd2ae4cb804a36a03a91dd37c5f0e54c4f0bbf
+- `adapters/bfcl/vendor/pylib/mpmath/functions/factorials.py` 80dbf416e59e02563f45d6e76215e9114444c6988b54b51aa2c6e18c1365e2e0
+- `adapters/bfcl/vendor/pylib/mpmath/functions/functions.py` c479cd2131075ba5f9d305c0e5a5bc92c88c68b9e05304bd3479b975b8cc9405
+- `adapters/bfcl/vendor/pylib/mpmath/functions/hypergeometric.py` 2cbd2ce6da4b437ec3119cabedbb6bd7f5fe6a5724fe544421a5ac88b56aff0d
+- `adapters/bfcl/vendor/pylib/mpmath/functions/orthogonal.py` 70d8288c0741511db04c9f378c04153632c690739028e91687cb9b7d12e61776
+- `adapters/bfcl/vendor/pylib/mpmath/functions/qfunctions.py` b567cede522b7e86f0a2ec7d2dce90932062a0118f01b72da7c69af998efec48
+- `adapters/bfcl/vendor/pylib/mpmath/functions/rszeta.py` deffd5db22fca8a48317dcaeb7fbc601d25bd351078f7f0e7fb9a6dab8b02fe8
+- `adapters/bfcl/vendor/pylib/mpmath/functions/signals.py` 10ba2dc10696d420e9bfe79e273399e5cdb73617da65c8fdfc691bde9b2f4b44
+- `adapters/bfcl/vendor/pylib/mpmath/functions/theta.py` 2a080ea1c733a0c1bafc73286a5e2810fee267848a3a8bbd24513e5b3636af73
+- `adapters/bfcl/vendor/pylib/mpmath/functions/zeta.py` 7feaf34751e2d5c7d25eef10151180daeb7c81b5f9b5d1d6326e117619ccc7fc
+- `adapters/bfcl/vendor/pylib/mpmath/functions/zetazeros.py` 304549d39669d33e0e46f396034acc84a019a4d7511c4dcd7eda5024869f6a64
+- `adapters/bfcl/vendor/pylib/mpmath/identification.py` 2bcb34c76aa109db7fb44bd3911a4b0158e37528c9ba3a7bd3921736ba346442
+- `adapters/bfcl/vendor/pylib/mpmath/libfp.py` 91531c0b80ab7ad05e5e508393fb8ab71335da6d303f9ad8b345688381e3ac48
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/__init__.py` afdc56d9cdd382930f595b272e9934c2dbf7b059fa201625ea5bf7907934a268
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/backend.py` 323e02fc7a4f43920c2d4081520eb953f0248cc2ed269b6e1529913f1ba07c5b
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/gammazeta.py` a30bdf3cdbb5ccd27708fabbd59eda055b4fa83a4490fb953bc8876aaed29beb
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/libelefun.py` a33b9a19dc87f870b534641ce5bb64b35aa7a1cb2b7ef81363486f76b80919d0
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/libhyper.py` e72459675aff6e4c47e2d80fb58a2b9116f7290bb6bc9cd45946f25f389defb7
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/libintmath.py` 37c7cc6bad99301afc714ee26615f33943564bf5434105bf1a55ea2cbb8a9540
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/libmpc.py` 5691882024939f1e53c82c92306c1416e5a346def9bb7b9eca2a2538a1e98b2a
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/libmpf.py` 0405ed61bf4371f9935a46e4915aadd854c3cc3b25430e1e81d1e6a6d633cb30
+- `adapters/bfcl/vendor/pylib/mpmath/libmp/libmpi.py` ff73237bf52f2db9e103ed84ed8c865af14c63693f5129cba00069541f175a3b
+- `adapters/bfcl/vendor/pylib/mpmath/math2.py` b196c5695faefb6075d542035040af5b3bcd87e35bc9c3e2dd28aae6fb9b2f1c
+- `adapters/bfcl/vendor/pylib/mpmath/matrices/__init__.py` 113cc60dc8986eaf5fb622b068c6c9d79108f8a3571ebcd16fe6477a186a163b
+- `adapters/bfcl/vendor/pylib/mpmath/matrices/calculus.py` bda6200b96e086f2d6fcb263559a086cd2c3ef04bb51c688facd768b3bebf223
+- `adapters/bfcl/vendor/pylib/mpmath/matrices/eigen.py` 096823d5827fbe2a5702b83c74c657c28806b5c7e3030f8facf91bbbfc7b7998
+- `adapters/bfcl/vendor/pylib/mpmath/matrices/eigen_symmetric.py` 0825053afa79d8eb005619c2219dc3a58318502c9e13576cc8b086ee888e75b8
+- `adapters/bfcl/vendor/pylib/mpmath/matrices/linalg.py` 347a3c4e833ea232a71e69debcae78459cfff06fab5fc62171208e9534d33034
+- `adapters/bfcl/vendor/pylib/mpmath/matrices/matrices.py` 843b6fdc9d1d379b7a09cdbeebe4908bd89727d24a70f4579b0b98dbdfc5a5e8
+- `adapters/bfcl/vendor/pylib/mpmath/rational.py` 91cb2c603a6057510c46a707f60afb0102f428331b11e2e0f09beb4ef75647b9
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_basic_ops.py` b47deb05f619e5fd76bf86c4f48c0f7af07fec94bd25649217f86f20bd57d2d5
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_bitwise.py` 2df6a3392e2b55f20f23f706dd6a8e0e91072ff50dd812b4b97f62d4a2ed0af5
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_calculus.py` dcdf2a6a42ba40064acb5a6ae9283d2fc10da05940f4149499b02c3e6f31b1eb
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_cli.py` ae491bbb161beed9c237d097cf9d890044c62a3999eaafae958fa04ad3cd95f9
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_compatibility.py` 36a6035053ea7e7008fd47d1721baf06ee00cdf6896521a52876e1386f54790d
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_convert.py` c4aed7864036395b558208ae824410925c18627eb83c9f5c8ae21480eeac8a93
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_demos.py` de33fd622f017ae277e613b34557042d2b683a87ce9e8419a170d3b68c00c5d3
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_diff.py` 20f9bb3f2968a6817da1a3030eaa3997bc02f7bb1cc86a062896e4ced4ec471c
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_division.py` 8710bb465acd81017a356c4f3184597f825be5bfed620ac714bd61754698b9da
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_eigen.py` 62c32926bc4587e0cd2f545d90ab271a0220abbbbd43af2625d4c2131ddb2592
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_eigen_symmetric.py` 4d8d26f95deb8bba170fe3b7f1c5b4f56f1d6e5c1be7e77b20904486e708f79e
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_elliptic.py` 4b206dda7d5a17c03e971c4c6c48bbdc723e0f56952d81b51ca37ec3d277304f
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_extra_gamma.py` beb3bf4967af19017d945b166b8d7073cd1302638dfeb7141f5b6c35ebb4d6ca
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_extra_zeta.py` 9a6df8208f6da5723cf7e73cdaa12f8a0f670f800dda24534a2c15534f8e3274
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_format.py` 263229022d04d5630cab83e5bbb3ca907adeeafcf7c162f6a74fad40a80a2d35
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_fp.py` db148e69bafb970221353d542dcdede08dee3c3abd726a2f0fd764d8e803e8bc
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_functions.py` a169ad7ea72125c730c6212b9a420967ac182c8cd4aac77c69991367c0348f04
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_functions2.py` 1c702e3c59b763a845af763cc6ac5a2257e465479f287711e5801242c7046cbe
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_gammazeta.py` e04a4487a70548d3562e25bbbddbeb7a7a3430c4ef7459a48f0ac00510cd1cd8
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_hp.py` 6965cdf5ffa043eb224f3f6db3e3ddd3ccd3a0a6a070d2fe28136cdd4dc7ba27
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_identify.py` 9e3308c63d78136773457f5f9db0abbf3c81701c9c87396114b84a087241c18e
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_interval.py` 692ab50fd9e66d8eb866b4f99ef9be411227e118ad967d30941a23c5d252209b
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_levin.py` dff956b681c953052248f1493b33bd7dfa382cca718e027d5a0df67b55f8a4c6
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_linalg.py` cbca336745af60a7136d271d8fcb917c47e4ec4853c8f2549039742dc3551a9c
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_matrices.py` 949d22a968c7588ce9c6f50062e6b214d9331dbf814d4186de7711e1f4481b74
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_module.py` 47400d5d9515cc9eed4ea285e00e6c9a414063a9e03f8b5ad8399dd12b7645be
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_mpmath.py` d0046312afe5408e39b2c4a9a55717c0201a2d2e8dfe8bb8badf705c1abea13e
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_ode.py` 6b0085cdab0068960e1b5358a69bbb8beaaff78a9c740431dc945e7089a224dd
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_pickle.py` 88eef05fe5a104775f8e2afdaf7a162e9644edd2e640cce938d7178816ecb046
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_power.py` f4ef3793a75944ee142c78281a8f7a2c7834459890673789331983b6ed65d845
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_quad.py` f6537a5cdc609851bedbf237d46071f721e0d4ee0db1778ab9bd22ce03895678
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_rootfinding.py` 93daefb8022c2b908531143458af892743e8df6312dbdc98e132ac866cf697c1
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_special.py` b8010547e406fdc3ddafa259de043ae7271ddbdfee5e1f8001e3456f4bb8d2d5
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_str.py` 364a743e41352e3630b6d06fef2873c52a09e22eed084331983e635e897e3e53
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_summation.py` 35fd81f6fcead272c68b4ab395cc868796019f3752d196709c94c10f9e241d99
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_torture.py` d3d73e01c1b60972ab77eb0603b6ebf8d83299485bbc8edb5c75c807515da6fc
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_trig.py` ada6c1dee32dc8c00462c8df508cf6ac15b553952cc93eea881833389d296803
+- `adapters/bfcl/vendor/pylib/mpmath/tests/test_visualization.py` 17c719262b10fcaf2c48c7b301c3486ff757fa8348f51afc27b37093525a8c52
+- `adapters/bfcl/vendor/pylib/mpmath/usertools.py` 38ca28d7c3862203ae33042c47fa5033bd710ee00106d58fedf352c87794c707
+- `adapters/bfcl/vendor/pylib/mpmath/visualization.py` 16c3e3cc53e21d7455cbdcdad6b3169ffa738434d41f329723c3c8b0056dd65c
 - `backstop_core/__init__.py` e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 - `backstop_core/core.py` f8447b96be1549a28aea1e3474f59ef90f45f2fbb819a053338b86cf794d33fe
 - `backstop_core/gate2.py` 5cf106d177d5205133436a9f26a46da53a8b6f51ce79c7073e6d23f426b7e910
@@ -516,31 +637,34 @@ simulator `adapters/bfcl/vendor/bfcl/sim/*.py`, `tests/test_*.py`, `SOURCES.md`,
 - `gen/generate.py` e806d44c6d0e6cea8c58169c91c198e3e87c5e1bd7e441fa1088840dc457b8db
 - `gen/mix.py` 1db3a470dd3c272e601d8f31fbdc5a932337bc3ae6bc887376ccfa92e459861e
 - `gen/schema.py` 6d44090784147be5cb0caa6e5c426166a07de05d877f7c7d0aa7d9b8e5c60602
+- `pools/generator_dev.jsonl` 3929dd8d6f3ac7beea763de68e341805a2a80e85d3800c450498b1edbe87bae3
 - `pytest.ini` 6d0670df7bd01fb0524691ad184e34aa435773839b8050ab743af08b13870e7b
 - `requirements.txt` e8e1db985020c1841334ee34af82c62d3db485d7f2b392a921063e98773678b9
 - `scripts/build_pool.py` 4610738de739b78a544cfcbec7ad15fc9219788d6ec5c071ba0dceac865f98bd
-- `study/analyze.py` b71e15b3a51eab33bd1b6e44ec22e267159a04c1755053921032f4144cc06d7e
-- `study/hashes.py` 0410debfcd50b4f86908adb945023bb977c3d248cc8122db527554d2bc4938de
+- `scripts/dev_eval_d.py` 3b7a019095d91aafb5ba67deedd0061c2ccf7f16ab9b78edf21fec0497658bbf
+- `study/__init__.py` c5cd803aa4d828468afc561b91d80520943dd9e68cf2619555d7246c0499f805
+- `study/analyze.py` db1973000fb0365654819e9ed22816f290fe3825d3f43e5dd5572d4cba71f624
+- `study/hashes.py` 4c1058a99ef20e5efc6ee56a928ca4f939372dfc8e0645d114bd8dfee0538317
 - `study/margins.py` bacf889204cadc2c5762079074e1136f58355b83401d9df599f9e49be0b4a246
-- `study/power.py` 17986a9bc0c86d265fc64f9d594a4812a65a9b6441180cf9924747c023d4fc68
-- `study/run.py` ae7f56802c387d9a63d6f170ef4a73c8ab217062cfa8e1f4492feac8d645e90f
+- `study/power.py` 2b899786f88e4e3394cc988eac4fb77382bbf2d15f1f44c7985de4efac2791f2
+- `study/run.py` a49bf3c2503428f9183bf045cdc799eafaf0496b5a90380acd214f7e0d386de0
 - `study/runlib.py` dda32a6c74dcada1c347e210c5fc989c2c10ae072fd6e1da06abb10102354d70
 - `study/seeds.py` 5bbd4d49bc2797c87035098ef95a3c080f6001bfeff59247b974776594e144d4
 - `study/smoke.py` d284d3e527886e4702570df42e80bf3b5d5c3dc4593f99abc007b89da8b82462
-- `study/smoke_report.py` 098bd4e1067a87eaf3aa6cd9ef773cb0b1ec7e1f898cb5657e7d6167e782561d
+- `study/smoke_report.py` 6ef6ac38e55ae8c28a18090f2750b186a4dcbe2184beeb8154a26a08b841bd77
 - `study/stattests.py` 1675f11967156b7ee54a6bcb05251516222967efe7c0d4f1b1d7a195c9ecdcde
-- `tests/test_analyze.py` 97b35a3949b80c895b299d7617a47543001878477ec21732974d3269a17c879c
+- `tests/test_analyze.py` 45fca2acc3aba29005403f884a210b9810fdaf5c6959008d14bbaa6745bac0dd
 - `tests/test_branch.py` e252a397c21b1c26e0e278efea963a168810f583aeeeafa9a557e7df3644be4e
 - `tests/test_diagnose.py` 407938e9e8223ccf90648f6cf5d5f7b685694515ea1a23d7536344d11a26162b
 - `tests/test_families.py` f281a71a7721335a280064552ab608a734855b76e74d6e687ff68a9545501b65
 - `tests/test_gate.py` bd1847d9e180c8c65248565843e1b99620a4e0225a11f55742b64701ef718e7a
 - `tests/test_gen_core.py` 38586a51afbc75e6c83274bd05d5cbec472198d0b794c26f7b93753421324710
-- `tests/test_hashes.py` 9a02348e6d6c3a3dc17c8641e8a1d53e3bd3a2510cb86a4b2781ff27130ea6b7
+- `tests/test_hashes.py` b62531e954e81f5597d73460668fddbb9f08873f94ff660371e70c7957578d67
 - `tests/test_loop.py` 5fb3f1401d02ac92fa70babf637d68ca3557e7c24e5b44af1e50ea41b404b21e
 - `tests/test_mix_calibration.py` 7842b72071b097a72e4b309e8e288e53c9a2de02348ba3a82910adfc613d7d00
 - `tests/test_pool.py` 1c49454f76eb067ddb4f7473be41c3e7be9275386b66f2c9ae11689981fec141
-- `tests/test_run.py` 2ee9b7e9618b77a9b0086235cf0beeb7e8e6ac2073827b315246a9b636271af1
+- `tests/test_run.py` 5853198c8b8dee0c530138b9826e245a8b0ff6bdd4b7fed63ec166b68749cddc
 - `tests/test_smoke.py` 7917eeeb9bc7c8cfe306828f3ef71c0d5937605218db40f0710db90b4c024cdb
-- `tests/test_smoke_report.py` aef60507d20e8a780073e762ea695558707106ab36c390c395b72684c9cd317c
+- `tests/test_smoke_report.py` a3679885bca18a219480e669fed60e6ddfd728810703a2d79eaf20fe5408eeeb
 - `tests/test_vendor.py` 61d9722b0c3bb29daf4e048e69f3fbae6e6fb1ef73b4fc4528cf85fabcb012ee
 <!-- hashes:end -->

@@ -539,3 +539,33 @@ def test_load_records_mixed_names_without_duplicates_is_fine(tmp_path):
     r["model"] = "qwen2.5:7b"
     (tmp_path / "qwen2.5-7b_D.jsonl").write_text(_json.dumps(r) + "\n", encoding="utf-8")
     assert len(sr.load_records(str(tmp_path))) == 13
+
+
+# ---- confirmatory label runs the hash check first (PREREG review) ----------------------------------------------------
+
+def test_confirmatory_label_refuses_when_hashes_differ(tmp_path):
+    with pytest.raises(SystemExit) as e:
+        an.main(SMOKE, str(tmp_path / "r.txt"), label="confirmatory", pool=POOL, check=lambda: False)
+    assert "hashes" in str(e.value)
+    assert not (tmp_path / "r.txt").exists()
+
+
+def test_confirmatory_label_uses_hashes_check_by_default(tmp_path, monkeypatch):
+    from study import hashes
+    calls = []
+    monkeypatch.setattr(hashes, "check", lambda: calls.append(1) or True)
+    an.main(SMOKE, str(tmp_path / "r.txt"), label="confirmatory", pool=POOL)
+    assert calls == [1] and (tmp_path / "r.txt").exists()
+
+
+def test_other_labels_do_not_run_the_hash_check(tmp_path):
+    an.main(SMOKE, str(tmp_path / "r.txt"), label="smoke (exploratory)", pool=POOL, check=lambda: 1 / 0)
+
+
+def test_power_candidate_rows_cover_every_candidate_n_at_both_discordances():
+    rows = pw.candidate_rows(0.075, 0.199, sims=400)
+    assert [r["n"] for r in rows] == list(pw.CANDIDATE_N) == [275, 675, 1000, 1500]
+    for r in rows:
+        assert set(r) >= {"n", "power_lo", "power_hi", "mde_lo", "mde_hi"}
+        assert r["mde_lo"] <= r["mde_hi"]
+        assert r["mde_lo"] == pw.mde_h2(r["n"], 0.075, 400)

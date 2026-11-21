@@ -23,7 +23,7 @@ TREE = {
     "adapters/bfcl/vendor/bfcl/data/func_doc/f.json": b"{}",
     "gen/__pycache__/mix.cpython-312.pyc": b"\x00",
     "study/smoke_followup_notes.py": b"not frozen\n",
-    "scripts/dev_eval_d.py": b"not frozen\n",
+    "scripts/smoke_followup.py": b"not frozen\n",
 }
 
 
@@ -52,7 +52,7 @@ def test_files_cover_every_frozen_group_and_skip_the_rest(tmp_path):
                 "adapters/bfcl/vendor/bfcl/data/func_doc/f.json"):
         assert rel in got, rel
     for rel in ("adapters/bfcl/vendor/bfcl/sim/notes.txt", "gen/__pycache__/mix.cpython-312.pyc",
-                "study/smoke_followup_notes.py", "scripts/dev_eval_d.py"):
+                "study/smoke_followup_notes.py", "scripts/smoke_followup.py"):
         assert rel not in got, rel
     assert len(got) == len(set(got))
     assert got == sorted(got)
@@ -189,3 +189,81 @@ def test_cli_check_exit_code_is_nonzero_on_mismatch(tmp_path):
     _register(tmp_path)
     good = subprocess.run(cmd, capture_output=True, text=True)
     assert good.returncode == 0, good.stdout + good.stderr
+
+
+# ---- import closure: every project module run.py and analyze.py can import is frozen (PREREG review) --------------
+
+import ast  # noqa: E402
+
+SEARCH = [os.path.join(hashes.ROOT, p) for p in ("scripts", os.path.join("adapters", "bfcl"), "",
+                                                  os.path.join("adapters", "bfcl", "vendor", "bfcl"),
+                                                  os.path.join("adapters", "bfcl", "vendor", "pylib"))]
+
+
+def _module_file(name):
+    parts = name.split(".")
+    for base in SEARCH:
+        for cand in (os.path.join(base, *parts) + ".py", os.path.join(base, *parts, "__init__.py")):
+            if os.path.isfile(cand):
+                return cand
+    return None
+
+
+def _package_of(path):
+    """dotted package name of a file's directory, by walking up through __init__.py files"""
+    d, parts = os.path.dirname(path), []
+    while os.path.isfile(os.path.join(d, "__init__.py")):
+        parts.insert(0, os.path.basename(d))
+        d = os.path.dirname(d)
+    return parts
+
+
+def _imports(path):
+    tree = ast.parse(open(path, encoding="utf-8").read())
+    pkg = _package_of(path)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                yield a.name
+        elif isinstance(node, ast.ImportFrom):
+            if node.level:
+                base = pkg[:len(pkg) - (node.level - 1)] if node.level > 1 else pkg
+                mod = ".".join(base + ([node.module] if node.module else []))
+            else:
+                mod = node.module
+            if mod:
+                yield mod
+                for a in node.names:
+                    yield f"{mod}.{a.name}"   # `from pkg import submodule`
+
+
+def _closure(start):
+    seen, todo = set(), [os.path.join(hashes.ROOT, s) for s in start]
+    while todo:
+        p = os.path.normpath(todo.pop())
+        if p in seen:
+            continue
+        seen.add(p)
+        for name in _imports(p):
+            parts = name.split(".")
+            for i in range(1, len(parts) + 1):   # every package on the way, then the module
+                f = _module_file(".".join(parts[:i]))
+                if f and os.path.normpath(f) not in seen:
+                    todo.append(f)
+    return {os.path.relpath(p, hashes.ROOT).replace(os.sep, "/") for p in seen}
+
+
+def test_every_project_module_imported_by_run_and_analyze_is_frozen():
+    closure = _closure(["study/run.py", "study/analyze.py"])
+    frozen = set(hashes.files())
+    missing = sorted(closure - frozen)
+    assert not missing, missing
+    for rel in ("scripts/dev_eval_d.py", "study/__init__.py", "study/smoke_report.py", "diag/diagnose.py"):
+        assert rel in closure, rel
+
+
+def test_vendored_mpmath_and_the_dev_pool_are_frozen():
+    got = set(hashes.files())
+    assert "pools/generator_dev.jsonl" in got
+    assert "adapters/bfcl/vendor/pylib/mpmath/__init__.py" in got
+    assert "scripts/dev_eval_d.py" in got and "study/__init__.py" in got

@@ -141,6 +141,16 @@ def n_for(effect_h1, effect_h2, d_coverage, sims=5000, inputs=None):
     return _first_n(lambda n: joint_power(n, inputs, effect_h1, effect_h2, d_coverage, sims))
 
 
+CANDIDATE_N = (275, 675, 1000, 1500)   # the owner's options for the registered N (PREREG section 9C)
+
+
+def candidate_rows(disc, disc_hi, sims=5000):
+    """Analytic H2 power at +EFFECT_H2 and MDE (power TARGET, one-sided ALPHA) at every candidate N, at the measured
+    discordance and at its Wilson upper bound."""
+    return [{"n": n, "power_lo": h2_power(n, disc, EFFECT_H2, sims), "power_hi": h2_power(n, disc_hi, EFFECT_H2, sims),
+             "mde_lo": mde_h2(n, disc, sims), "mde_hi": mde_h2(n, disc_hi, sims)} for n in CANDIDATE_N]
+
+
 def mde_h2(n, disc, sims=5000):
     """smallest gain (grid of 0.005) with H2 power >= 0.80 at n tasks"""
     for g in GAIN_GRID:
@@ -403,6 +413,13 @@ def report(runs=RUNS, sims=5000, allow_incomplete=False, guard_reps=GUARD_REPS, 
             P(f"  H1 n at coverage {cov:.1f}, r_N2 {rn:.2f}: "
               f"{_f(n_h1(EFFECT_H1, m['b_counts'], rn, cov, sims), 'd')} "
               f"(fired-turn recovery {_f(fired_recovery(EFFECT_H1, rn, cov))})")
+    P("")
+    P(f"ANALYTIC H2 POWER AND MDE AT THE CANDIDATE N (exact one-sided McNemar at {ALPHA}, power target {TARGET}; the "
+      "owner picks the registered N from these; GPU h at the measured minutes per task)")
+    for r in candidate_rows(m["disc"], hi_inputs["disc"], sims):
+        gh = f"{r['n'] * mpt / 60:.1f} GPU h" if mpt else "GPU h n/a"
+        P(f"  N {r['n']} ({gh}): H2 power at +{EFFECT_H2:.2f} {r['power_lo']:.3f} (measured disc {m['disc']:.3f}), "
+          f"{r['power_hi']:.3f} (disc upper bound {hi_inputs['disc']:.3f}); MDE {_f(r['mde_lo'])} / {_f(r['mde_hi'])}")
     return "\n".join(L) + "\n"
 
 

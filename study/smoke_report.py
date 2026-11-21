@@ -311,7 +311,9 @@ def family_rows(n0):
     return fam
 
 
-def build_report(records, tasks, model=None):
+def build_report(records, tasks, model=None, label=None):
+    """`label` (e.g. "confirmatory (test split)") replaces the generator-dev / exploratory header lines; without it
+    the header is the smoke's, unchanged."""
     A = by_arm(records)
     ids = {r["id"] for r in records}
     seeds = sorted({r["seed"] for r in records})
@@ -320,10 +322,17 @@ def build_report(records, tasks, model=None):
     model = model or ", ".join(sorted({r["model"] for r in records}))
     L = []
     P = L.append
-    P(f"SMOKE REPORT: generator-dev, exploratory, n={n} tasks, seed {seed_txt}")
-    P(f"Header: {HEADER}. Model {model}. Arms {', '.join(a for a in ARMS if a in A)}; records per arm "
-      + ", ".join(f"{a} {len(A[a])}" for a in ARMS if a in A) + ".")
-    P("Not registered, not confirmatory: generator-dev tasks (seeds 0-99,999) are for building and smoke-testing only.")
+    arms_txt = (f"Model {model}. Arms {', '.join(a for a in ARMS if a in A)}; records per arm "
+                + ", ".join(f"{a} {len(A[a])}" for a in ARMS if a in A) + ".")
+    if label:
+        P(f"REPORT (study/smoke_report.py): {label}, n={n} tasks, seed {seed_txt}")
+        P(f"Data label: {label}. {arms_txt}")
+        P("Which numbers are registered is set by study/PREREG.md, not by this report.")
+    else:
+        P(f"SMOKE REPORT: generator-dev, exploratory, n={n} tasks, seed {seed_txt}")
+        P(f"Header: {HEADER}. {arms_txt}")
+        P("Not registered, not confirmatory: generator-dev tasks (seeds 0-99,999) are for building and smoke-testing "
+          "only.")
     P("Small n: counts are printed beside every rate; read rates as rough.")
 
     P("\n1. TASK SUCCESS PER ARM")
@@ -532,12 +541,14 @@ def main(argv=None):
     ap.add_argument("--out", default=os.path.join(ROOT, "evidence", "outputs", "smoke_report.txt"))
     ap.add_argument("--pool", default=os.path.join(ROOT, "pools", "generator_dev.jsonl"))
     ap.add_argument("--model", default=None)
+    ap.add_argument("--label", default=None, help='data label for the header, e.g. "confirmatory (test split)"; '
+                                                   'default: the smoke header (generator-dev, exploratory)')
     a = ap.parse_args(argv)
     records = load_records(a.runs, a.model)
     if not records:
         raise SystemExit(f"no records under {a.runs}")
     tasks = load_task_map(a.pool, {r["id"] for r in records})
-    text = build_report(records, tasks, a.model)
+    text = build_report(records, tasks, a.model, label=a.label)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)

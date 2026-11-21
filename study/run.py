@@ -32,8 +32,8 @@ stops (ModelUnavailable), so a resume redoes exactly that run.
   python study/run.py status                  done/total per (model, arm, seed), and whether paused
 
 `pause`, `resume` and `status` take the same options as `run` and otherwise use the arguments saved in status.json.
-`run` and `launch` first call `guard_confirmatory`: they refuse (exit) unless study/PREREG.md exists and
-`study/hashes.py --check` passes, so no run starts on code or data that differ from the registered hashes.
+`run`, `launch` and `resume` first call `guard_confirmatory`, before any write: they refuse (exit) unless
+study/PREREG.md exists and `study/hashes.py --check` passes, so no run starts on code or data that differ from the registered hashes.
 Pattern copied from backstop `stage2/run.py` (see SOURCES.md): interleaving, `_done`, the pause flag, status.
 """
 import argparse
@@ -464,9 +464,9 @@ def cmd_run(a, runs=RUNS, chat=None, provenance=None):
                     f"{' (resume)' if a.resume else ''}")
         try:
             prov = (provenance or ollama_provenance)(a.models)
-            save_state(runs, dict(ollama=prov))
+            save_state(runs, dict(ollama=prov, python=sys.version))
             _say(f"{_now()} ollama {prov['ollama_version']}; model digests: "
-                 + ", ".join(f"{m}={d}" for m, d in prov["models"].items()))
+                 + ", ".join(f"{m}={d}" for m, d in prov["models"].items()) + f"; python {sys.version}")
             if st.get("ollama") and st["ollama"] != prov:
                 _say(f"{_now()} WARNING: ollama server or model digests CHANGED since the previous session: "
                      f"was {json.dumps(st['ollama'], sort_keys=True)}, now {json.dumps(prov, sort_keys=True)}")
@@ -539,6 +539,7 @@ def cmd_pause(a, runs=RUNS, alive=pid_alive):
 
 
 def cmd_resume(a, runs=RUNS, launcher=None, alive=pid_alive):
+    guard_confirmatory()  # before the flag is removed or anything is logged
     launcher = launcher or cmd_launch
     was = os.path.exists(flag_path(runs))
     if was:

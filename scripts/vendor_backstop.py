@@ -61,7 +61,7 @@ DERIVED = [
      "note": 'run_interleaved, `_done`, the pause flag and the status/launch/pause/resume commands, kept as in stage2/run.py in shape and rewritten for branched execution (one SharedChat per (model, seed), arms of a task run back to back in an order shuffled per (seed, task id), pause only between tasks, response store per (model, seed) repaired on resume); the pilot task set, the F-arms and runqueue are dropped, `_done` and the repair step live in study/runlib.py (shared with study/smoke.py), the pause wait unloads the model through Ollama directly, and lists are comma-separated; guard_confirmatory (refuse unless study/PREREG.md exists and study/hashes.py --check passes, called by run and launch) adapted from backstop study/run.py.'},
     {"file": "study/hashes.py", "src": "study/hashes.py",
      "note": "table format, CRLF->LF sha and check kept; the frozen list is this repo's (CODE fixed files plus CODE_GLOBS for diag, gen "
-             "recursive, adapters/bfcl, backstop_core, the BFCL simulator and tests; DATA_DIR recursive; __pycache__ excluded); check "
+             "recursive, adapters/bfcl, backstop_core, the BFCL simulator, the vendored mpmath and tests; also scripts/dev_eval_d.py and pools/generator_dev.jsonl; DATA_DIR recursive; __pycache__ excluded); check "
              "also fails on a missing PREREG, a missing frozen file or an empty table; --write regenerates the table between markers "
              "in study/PREREG.md; --prereg/--root options."},
 ]

@@ -227,3 +227,28 @@ def test_report_labels_recovery_and_h3_and_like_for_like_ra():
     assert "analyze.py H3 rate (secondary)" in text
     assert "backstop M5, refused B turns in N1/N2, 37-45%" in text
     assert "38-44" not in text
+
+
+# ---- label: the report must not call confirmatory data "exploratory" (PREREG review, refit secondary) --------------
+
+def _one_task_recs():
+    recs = []
+    for a in ("N0", "N2", "D", "H"):
+        recs.append(rec("t1", a, [turn(0, ok=(a != "N0"), trig=True, er=0 if a == "N0" else 1,
+                                       calls=[call("f", 0, err=True)], stops=[stop(1)])]))
+    return recs
+
+
+def test_build_report_with_a_label_drops_the_generator_dev_wording():
+    text = sr.build_report(_one_task_recs(), {"t1": task("t1")}, label="confirmatory (test split)")
+    head = "\n".join(text.splitlines()[:4])
+    assert "confirmatory (test split)" in head
+    assert "exploratory" not in head and "generator-dev" not in head and "smoke on" not in head
+
+
+def test_cli_label_reaches_the_header(tmp_path, monkeypatch):
+    monkeypatch.setattr(sr, "load_records", lambda runs, model=None: _one_task_recs())
+    monkeypatch.setattr(sr, "load_task_map", lambda pool, ids: {"t1": task("t1")})
+    out = tmp_path / "r.txt"
+    sr.main(["--runs", str(tmp_path), "--out", str(out), "--label", "confirmatory (test split)"])
+    assert out.read_text(encoding="utf-8").splitlines()[0].endswith("confirmatory (test split), n=1 tasks, seed 1")
