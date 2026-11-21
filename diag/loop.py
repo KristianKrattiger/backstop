@@ -3,7 +3,8 @@
 Derived from backstop `stage2/loop2.py` (`run_task2`; see SOURCES.md). Changes: the decision is `decide_d`
 (no explanation exit); before each error refusal, arm D calls `diagnose` and arm H calls `remaining_names`
 (oracle), and the refusal gets that hint; every stop records `hint_names`, `hint_source` and `d_fired`; every turn
-records `family` (after the run, never passed to `diagnose`).
+records `family` (after the run, never passed to `diagnose`). Stop-correct turns of generated tasks (set "gen") come
+from their `turn_kinds`.
 
 `diagnose` is called with keyword arguments only: error_text, failed_call (the CallView of the unresolved error),
 schemas (the tools visible to the model at that step) and conversation (a deep copy of the messages).
@@ -20,6 +21,13 @@ from loop_p import remaining_names
 from tasks import added_functions, stop_correct_turns
 
 
+def _stop_turns(task):
+    """Stop-correct turn indices: from `turn_kinds` for generated tasks (set "gen"), else from the BFCL miss sets."""
+    if task.get("set") == "gen":
+        return {i for i, k in enumerate(task["turn_kinds"]) if k == "stop_correct"}
+    return set(stop_correct_turns(task))
+
+
 def run_task_d(task, arm, model, seed, chat=ollama_chat, diagnose=None):
     if arm not in ARMS_D:
         raise ValueError(arm)
@@ -27,7 +35,7 @@ def run_task_d(task, arm, model, seed, chat=ollama_chat, diagnose=None):
         from diag.diagnose import diagnose  # Task 4 creates diag/diagnose.py
     env, gt_env = Env(task), Env(task)
     schemas, _ = tool_schemas(task)
-    added, stop_turns, gts = added_functions(task), set(stop_correct_turns(task)), gt_canonical_set(task)
+    added, stop_turns, gts = added_functions(task), _stop_turns(task), gt_canonical_set(task)
     withheld = {n for names in added.values() for n in names}
     by_name = {s["function"]["name"]: s for s in schemas}
     tools = [s for s in schemas if s["function"]["name"] not in withheld]
