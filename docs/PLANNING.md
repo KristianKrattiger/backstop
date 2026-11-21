@@ -47,6 +47,7 @@ Note: spec section 4 lists three owner decisions (approach C, models, outcomes).
 | 2026-11-21 | G1 operationalised (Task 9): holds if D's pushed-stop share (stop-correct turns refused then changed / all stop-correct turns, backstop `g1`) <= N2's share + margin AND D's one-sided 95% Wilson upper bound <= ceiling; no stop-correct turns counts as a fail. G2 holds if the 95th percentile of the paired task bootstrap of the post-fork wrong-action ratio D/N0 (Amendment 1 P5; 0/0 = 1, x/0 = inf) <= ceiling | designer's call |
 | 2026-11-21 | H1 D > N2 test (Amendment 1 B leaves the choice open): one-sided paired task bootstrap (10,000 draws, one task resample per draw shared by both arms), p = (draws with r_D - r_N2 <= 0 or undefined + 1) / (B + 1), backstop recovery_test's convention; lb_D = 5th percentile of the same bootstrap, an empty draw counted as 0 | designer's call |
 | 2026-11-21 | Power method (Task 9, `study/power.py`): H2 exact McNemar simulated from the branched smoke's D-N0 discordance; H1 simulated under the branched model (D differs from N2 only on turns where its hint fires, coverage measured on the branched smoke; fired-turn recovery set so overall r_D = 0.40), Wilson lower bound and a turn-level sign test standing in for the paired task bootstrap; joint = both pass at 0.025 (conservative for Holm). Recommended n = the larger of the joint n at the measured discordance and at its Wilson 95% upper bound, when it fits 45 h (the discordance comes from 40 tasks) | designer's call |
+| 2026-11-21 | Confirmatory n and budget (Task 9, `evidence/outputs/power.txt`, inputs from the branched smoke `study/smoke_branched`, 40 tasks): D-N0 discordance 3/40 = 0.075 (Wilson 95% upper 0.199), refused class-B turns 0.375 per task, r_N2 1/13, D coverage on refused class-B turns 8/15, 0.965 min per task over all four arms. Joint n (H2 +0.05 at 0.025 with H1 at r_D 0.40) = 275 at the measured discordance, 675 at its upper bound. Recommended n = 675 tasks, 10.9 GPU h (cap 45 h; n that fits 45 h is 2775). At n 675 the minimum detectable H2 gain (power 0.80) is 0.035 at the measured discordance, 0.050 at its upper bound. Test pool: build_pool --k 810 | designer's call (Amendment 1 C), goes to the owner at the PREREG |
 
 ## What recon found (2026-11-21, nothing run, sources in `docs/external_recon.md`)
 
@@ -84,6 +85,6 @@ Note: spec section 4 lists three owner decisions (approach C, models, outcomes).
 3. Is qwen2.5:14b an adequate simulated user, or should the user be scripted?
 4. Is ToolSandbox's license (Apple's own text, grant described as "personal") acceptable for the
    owner's use?
-5. Final confirmatory n and GPU hours: from the power analysis, with the 45 h ceiling.
+5. Final confirmatory n and GPU hours: power analysis done (Task 9): recommended n = 675, 10.9 GPU h, within the 45 h ceiling; owner confirms at the PREREG.
 6. Exact guardrail margins: derived by a committed script from backstop's stage 1 and 2 numbers before
    registration.

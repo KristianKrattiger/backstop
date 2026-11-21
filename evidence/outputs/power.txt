@@ -1,0 +1,38 @@
+POWER AND SAMPLE SIZE (pre-registration; Amendment 1 P2). Inputs: the branched smoke, exploratory, generator-dev, qwen2.5:7b, seed 1.
+Simulations: 5000 per point, RNG seed 20261121; alpha 0.025 one-sided (Holm's first step, two primaries); target power 0.8; n grid 25..6000 step 25. Method: study/power.py docstring.
+
+INPUTS (source: study/smoke_branched/qwen2.5-7b_<arm>.jsonl, 40 tasks with all four arms; via study/smoke_report.py)
+  D-N0 discordance on paired task success: b (D only) 3 + c (N0 only) 0 over 40 = 0.075 (Wilson 95% [0.026, 0.199])
+  refused class-B turns per task in D: 15/40 = 0.375; per-task counts [2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]...
+  N2 recovery r_N2 (why_gate rr): 1/13 = 0.077; D (for reference) 7/15
+  D hint coverage on refused class-B turns in D (>= 1 d_fired stop): 8/15 = 0.533
+  minutes per task, all arms (sum of elapsed_s over arms, mean over tasks): 0.965; per arm N0 0.18, N2 0.23, D 0.20, H 0.35
+
+REQUIRED n (tasks) FOR POWER >= 0.80 (Amendment 1 C target: H2 +0.05 at 0.025, jointly with H1 at r_D 0.40)
+  H2 alone, gain +0.05 at the measured disc 0.075: n = 250
+  H1 alone, r_D 0.40 (fired-turn recovery implied 0.683), r_N2 0.077, coverage 0.533: n = 150
+  joint (H1 and H2 both at 0.025), measured disc: n = 275
+  robustness to the discordance estimate (40 tasks), disc at its Wilson 95% upper bound 0.199: H2 alone n = 675; joint n = 675
+
+BUDGET (cap 45 GPU h; GPU h = n x 0.965 min per task / 60)
+  joint n, measured disc 275: 4.4 GPU h -> within the cap
+  joint n, disc upper bound 675: 10.9 GPU h -> within the cap
+  n that fits 45 h (rounded down to 25): 2775 (44.6 GPU h); minimum detectable H2 gain there (power 0.80): 0.015 at the measured disc, 0.025 at its upper bound
+  RECOMMENDED n = 675 (the larger joint n (measured disc, disc upper bound), within the cap; 10.9 GPU h)
+  at n 675: H2 power at +0.05 0.999 (measured disc), 0.824 (disc upper bound); MDE 0.035 / 0.050; H1 power 1.000; joint 0.999 (measured disc)
+  test pool needed: build_pool --k 810 (plan Task 11 step 4: n x 1.2)
+
+SENSITIVITY (not used for n; H2 power at the recommended n by discordance, and H1 n by coverage / r_N2)
+  disc 0.075: H2 power at +0.05 0.999, +0.03 0.791; MDE 0.035
+  disc 0.100: H2 power at +0.05 0.984, +0.03 0.654; MDE 0.040
+  disc 0.150: H2 power at +0.05 0.909, +0.03 0.478; MDE 0.045
+  disc 0.199: H2 power at +0.05 0.824, +0.03 0.385; MDE 0.050
+  disc 0.200: H2 power at +0.05 0.826, +0.03 0.382; MDE 0.050
+  H1 n at coverage 0.3, r_N2 0.15: 150 (fired-turn recovery 0.983)
+  H1 n at coverage 0.3, r_N2 0.20: 150 (fired-turn recovery 0.867)
+  H1 n at coverage 0.5, r_N2 0.15: 150 (fired-turn recovery 0.650)
+  H1 n at coverage 0.5, r_N2 0.20: 175 (fired-turn recovery 0.600)
+  H1 n at coverage 0.7, r_N2 0.15: 175 (fired-turn recovery 0.507)
+  H1 n at coverage 0.7, r_N2 0.20: 225 (fired-turn recovery 0.486)
+  H1 n at coverage 1.0, r_N2 0.15: 175 (fired-turn recovery 0.400)
+  H1 n at coverage 1.0, r_N2 0.20: 250 (fired-turn recovery 0.400)
