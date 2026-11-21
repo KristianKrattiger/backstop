@@ -28,7 +28,6 @@ Models (stated approximations of the registered tests):
 Targets (Amendment 1 C): power >= 0.80 for H2 gain +0.05, jointly with H1 at r_D = 0.40. GPU budget cap 45 h.
 """
 import argparse
-import glob
 import hashlib
 import subprocess
 import math
@@ -43,6 +42,8 @@ for _p in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "adapters", "bfcl")
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+from study import analyze as an  # noqa: E402
+from study import margins as mg  # noqa: E402
 from study import smoke_report as sr  # noqa: E402
 from study.stattests import wilson  # noqa: E402
 
@@ -189,13 +190,64 @@ def _f(x, spec=".3f"):
     return "n/a" if x is None else format(x, spec)
 
 
+# ---- guardrail and verdict pass probability by task resampling (Task 9 follow-up; exploratory) ----------------------
+
+GUARD_REPS, GUARD_BOOT = 1000, 1000
+
+
+def registered_margins():
+    """G1 margin, G1 ceiling, G2 ceiling from margins.compute() (backstop sources); the registered constants in
+    study/analyze.py if backstop is not present (a test checks the two agree)."""
+    try:
+        m = mg.compute()
+        return m["g1_margin"]["value"], m["g1_ceiling"]["value"], m["g2_ceiling"]["value"], "margins.compute()"
+    except (OSError, ValueError):
+        return an.G1_MARGIN, an.G1_CEILING, an.G2_CEILING, "study/analyze.py constants (backstop not present)"
+
+
+def guard_pass(records, n, reps=GUARD_REPS, boot=GUARD_BOOT, seed=SEED, margins=None):
+    """Share of `reps` simulated studies of n tasks, each drawn with replacement from the tasks of `records` (tasks
+    with N0, N2 and D), in which the REGISTERED study/analyze.py functions pass: g1, g2, h1 (+ Holm), h2 (+ Holm),
+    both guardrails, and the verdict "Deployable ...". Each drawn copy gets a unique task id so the registered pairing
+    keeps duplicates apart. Inside each replicate analyze.BOOT is set to `boot` (restored afterwards)."""
+    g1m, g1c, g2c = (margins or registered_margins())[:3]
+    by_task = {}
+    for r in records:
+        by_task.setdefault(r["id"], {})[r["arm"]] = r
+    ids = sorted(i for i, v in by_task.items() if all(a in v for a in ("N0", "N2", "D")))
+    rng = np.random.default_rng([seed, n, 3])
+    hits = dict.fromkeys(("g1", "g2", "guards", "h1", "h2", "deployable"), 0)
+    saved = an.BOOT
+    an.BOOT = boot
+    try:
+        for _ in range(reps):
+            draw = rng.integers(0, len(ids), n)
+            arms = {a: [] for a in ("N0", "N2", "D")}
+            for j, k in enumerate(draw):
+                for a in arms:
+                    arms[a].append(dict(by_task[ids[k]][a], id=f"{ids[k]}#{j}"))
+            r1, r2 = an.h1(arms["D"], arms["N2"]), an.h2(arms["D"], arms["N0"])
+            p1, p2 = an.holm([r1["p"], r2["p"]])
+            ok1, ok2 = an.h1_ok(r1, p1), p2 < an.ALPHA
+            G1 = an.g1(arms["D"], arms["N2"], g1m, g1c)[2]
+            G2 = an.g2(arms["D"], arms["N0"], g2c)[2]
+            for key, ok in (("g1", G1), ("g2", G2), ("guards", G1 and G2), ("h1", ok1), ("h2", ok2),
+                            ("deployable", an.verdict(ok1, ok2, G1 and G2) == an.VERDICTS["pass"])):
+                hits[key] += bool(ok)
+    finally:
+        an.BOOT = saved
+    out = {k: v / reps for k, v in hits.items()}
+    out.update(reps=reps, boot=boot, n=n, tasks=len(ids))
+    return out
+
+
 def provenance(runs):
     """Set, model and seed values of the loaded records; the run files with their sha256 (CRLF->LF); the last git
     commit touching --runs (None outside git)."""
     records = sr.load_records(runs)
     files = []
     for arm in sr.ARMS:
-        for path in sorted(glob.glob(os.path.join(runs, f"*_{arm}.jsonl"))):
+        for path in sr.run_files(runs, arm):
             with open(path, "rb") as f:
                 raw = f.read().replace(bytes([13, 10]), bytes([10]))
                 files.append((os.path.basename(path), hashlib.sha256(raw).hexdigest()))
@@ -208,7 +260,7 @@ def provenance(runs):
             "seeds": sorted({str(r.get("seed")) for r in records}), "files": files, "commit": commit}
 
 
-def report(runs=RUNS, sims=5000, allow_incomplete=False):
+def report(runs=RUNS, sims=5000, allow_incomplete=False, guard_reps=GUARD_REPS, guard_boot=GUARD_BOOT):
     complete = smoke_complete(runs)
     if not complete and not allow_incomplete:
         raise SystemExit(f"{runs}/smoke.log does not end with 'smoke done'; the branched smoke is not complete "
@@ -283,8 +335,27 @@ def report(runs=RUNS, sims=5000, allow_incomplete=False):
         P(f"  test pool needed: build_pool --k {math.ceil(recommended * 1.2)} (plan Task 11 step 4: n x 1.2)")
     P("")
     P("CAVEAT: verdict-level power (\"Deployable ...\") is lower than the joint H1/H2 power above, because G1 and G2 "
-      "must also pass and are not simulated here; on the branched smoke G2's bootstrap bound was unstable (95th "
-      "percentile 5.0 from 15 vs 13 post-fork wrong actions; study/analyze.py on study/smoke_branched).")
+      "must also pass and are not simulated in the rows above; on the branched smoke G2's bootstrap bound was unstable "
+      "(95th percentile 5.0 from 15 vs 13 post-fork wrong actions; study/analyze.py on study/smoke_branched). The "
+      "next section estimates the guardrail and verdict pass rates directly.")
+    P("")
+    g1m, g1c, g2c, msrc = registered_margins()
+    P(f"GUARDRAIL AND VERDICT PASS PROBABILITY (exploratory; Task 9 follow-up): {guard_reps} replicates, RNG seed "
+      f"{SEED}; each replicate draws n tasks with replacement from the {m['tasks']} branched smoke tasks and applies "
+      f"the REGISTERED study/analyze.py functions (h1, h2, holm, g1, g2, verdict) with G1 margin {g1m:.4f}, G1 "
+      f"ceiling {g1c:.4f}, G2 ceiling {g2c:.3f} ({msrc}); the bootstrap inside each replicate uses {guard_boot} draws "
+      f"instead of the registered {an.BOOT} (runtime).")
+    P(f"  This resamples {m['tasks']} smoke tasks, so it inherits their rates exactly (N0's post-fork wrong actions, "
+      f"D's pushed stops, the smoke's observed D-N0 gain {m['b'] - m['c']:+d}/{m['tasks']} and recovery rates), "
+      "not the planning targets (+0.05, r_D 0.40); with so few source tasks it is a rough guide, not a power claim.")
+    recs_all = sr.load_records(runs)
+    for label, n_ in (("joint n, measured disc", nj), ("recommended / joint n, disc upper bound", recommended),
+                      ("n that fits 45 h", n_cap)):
+        if not n_:
+            continue
+        g = guard_pass(recs_all, n_, reps=guard_reps, boot=guard_boot)
+        P(f"  n {n_} ({label}): P(G1) {g['g1']:.3f}, P(G2) {g['g2']:.3f}, P(both guardrails) {g['guards']:.3f}; "
+          f"P(H1) {g['h1']:.3f}, P(H2) {g['h2']:.3f}; P(\"Deployable ...\") {g['deployable']:.3f}")
     P("")
     P("SENSITIVITY (not used for n; H2 power at the recommended n by discordance, and H1 n by coverage / r_N2)")
     if recommended:
@@ -305,8 +376,10 @@ def main(argv=None):
     ap.add_argument("--out", default=OUT)
     ap.add_argument("--sims", type=int, default=5000)
     ap.add_argument("--allow-incomplete", action="store_true")
+    ap.add_argument("--guard-reps", type=int, default=GUARD_REPS)
+    ap.add_argument("--guard-boot", type=int, default=GUARD_BOOT)
     a = ap.parse_args(argv)
-    text = report(a.runs, a.sims, a.allow_incomplete)
+    text = report(a.runs, a.sims, a.allow_incomplete, a.guard_reps, a.guard_boot)
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
     with open(a.out, "w", encoding="utf-8", newline="\n") as f:
         f.write(text)

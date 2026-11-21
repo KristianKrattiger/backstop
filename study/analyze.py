@@ -25,7 +25,6 @@ Registered, not verdict-bearing: P3 transport (`transport`, `transport_clause`),
 form (`g2_robust`). Secondary: D vs N2 task success, D vs H, by family, D precision/coverage, stopped-again rates, the H3 rate.
 """
 import argparse
-import glob
 import json
 import math
 import os
@@ -331,19 +330,9 @@ def _family(rec, tasks):
 # ---- io --------------------------------------------------------------------------------------------------------------
 
 def load_runs(runs, model=None):
-    """Records of `<runs>/<model>_<arm>.jsonl` (smoke) and `<runs>/<model>_<arm>_s<seed>.jsonl` (study/run.py)."""
-    out = []
-    for arm in ARMS:
-        paths = sorted(set(glob.glob(os.path.join(runs, f"*_{arm}.jsonl")) +
-                           glob.glob(os.path.join(runs, f"*_{arm}_s*.jsonl"))))
-        for p in paths:
-            out += sr._read_jsonl(p)
-    models = {r["model"] for r in out}
-    if model:
-        out = [r for r in out if r["model"] == model]
-    elif len(models) > 1:
-        raise ValueError(f"several models in {runs}: {sorted(models)}; pass --model")
-    return out
+    """Records of `<runs>/<model>_<arm>.jsonl` (smoke) and `<runs>/<model>_<arm>_s<seed>.jsonl` (study/run.py), via
+    study/smoke_report.py `load_records` (one loader for the analysis, the smoke report and the refit)."""
+    return sr.load_records(runs, model)
 
 
 def _f(x, spec=".3f"):

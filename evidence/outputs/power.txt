@@ -23,7 +23,13 @@ BUDGET (cap 45 GPU h; GPU h = n x 0.965 min per task / 60)
   at n 675: H2 power at +0.05 0.999 (measured disc), 0.824 (disc upper bound); MDE 0.035 / 0.050; H1 power 1.000; joint 0.999 (measured disc)
   test pool needed: build_pool --k 810 (plan Task 11 step 4: n x 1.2)
 
-CAVEAT: verdict-level power ("Deployable ...") is lower than the joint H1/H2 power above, because G1 and G2 must also pass and are not simulated here; on the branched smoke G2's bootstrap bound was unstable (95th percentile 5.0 from 15 vs 13 post-fork wrong actions; study/analyze.py on study/smoke_branched).
+CAVEAT: verdict-level power ("Deployable ...") is lower than the joint H1/H2 power above, because G1 and G2 must also pass and are not simulated in the rows above; on the branched smoke G2's bootstrap bound was unstable (95th percentile 5.0 from 15 vs 13 post-fork wrong actions; study/analyze.py on study/smoke_branched). The next section estimates the guardrail and verdict pass rates directly.
+
+GUARDRAIL AND VERDICT PASS PROBABILITY (exploratory; Task 9 follow-up): 1000 replicates, RNG seed 20261121; each replicate draws n tasks with replacement from the 40 branched smoke tasks and applies the REGISTERED study/analyze.py functions (h1, h2, holm, g1, g2, verdict) with G1 margin 0.1634, G1 ceiling 0.1390, G2 ceiling 1.744 (margins.compute()); the bootstrap inside each replicate uses 1000 draws instead of the registered 10000 (runtime).
+  This resamples 40 smoke tasks, so it inherits their rates exactly (N0's post-fork wrong actions, D's pushed stops, the smoke's observed D-N0 gain +3/40 and recovery rates), not the planning targets (+0.05, r_D 0.40); with so few source tasks it is a rough guide, not a power claim.
+  n 275 (joint n, measured disc): P(G1) 0.999, P(G2) 0.476, P(both guardrails) 0.476; P(H1) 0.996, P(H2) 1.000; P("Deployable ...") 0.476
+  n 675 (recommended / joint n, disc upper bound): P(G1) 1.000, P(G2) 0.826, P(both guardrails) 0.826; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.826
+  n 2775 (n that fits 45 h): P(G1) 1.000, P(G2) 0.999, P(both guardrails) 0.999; P(H1) 1.000, P(H2) 1.000; P("Deployable ...") 0.999
 
 SENSITIVITY (not used for n; H2 power at the recommended n by discordance, and H1 n by coverage / r_N2)
   disc 0.075: H2 power at +0.05 0.999, +0.03 0.791; MDE 0.035

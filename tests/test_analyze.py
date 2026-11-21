@@ -416,3 +416,79 @@ def test_power_provenance_from_records(tmp_path):
     assert pv["sets"] == ["gen"] and pv["models"] == ["qwen-x"] and pv["seeds"] == ["7"]
     assert [n for n, _ in pv["files"]] == [f"qwen-x_{a}.jsonl" for a in ("N0", "N2", "D", "H")]
     assert all(len(h) == 64 for _, h in pv["files"])
+
+
+# ---- Task 9 follow-up: run.py file names, guardrail pass probability ----------------------------------------------
+
+def _write_runpy_dir(path, model="qwen2.5-7b", seed=1, n=3):
+    import json as _json
+    for arm in ("N0", "N2", "D", "H"):
+        with open(path / f"{model}_{arm}_s{seed}.jsonl", "w", encoding="utf-8") as f:
+            for i in range(n):
+                stops = [stop(1, decision="accept" if arm == "N0" else "refuse")]
+                r = rec(f"gen_{i}", arm, [turn(0, ok=i == 0, er=0 if arm == "N0" else 1,
+                                               calls=[call("f", 0, err=True)], stops=stops),
+                                          turn(1, ok=True, trig=False, stops=[stop(0, decision="accept")])],
+                        seed=seed)
+                r["model"], r["set"], r["elapsed_s"] = "qwen2.5:7b", "gen", 30.0
+                f.write(_json.dumps(r) + "\n")
+    (path / f"responses_{model}_s{seed}.jsonl").write_text('{"not": "a record"}\n', encoding="utf-8")
+
+
+def test_loaders_accept_run_py_names(tmp_path):
+    from study import smoke_report as sr
+    _write_runpy_dir(tmp_path)
+    recs = sr.load_records(str(tmp_path))
+    assert len(recs) == 12 and {r["arm"] for r in recs} == {"N0", "N2", "D", "H"}
+    assert len(an.load_runs(str(tmp_path))) == 12
+
+
+def test_smoke_report_secondaries_run_on_run_py_names(tmp_path):
+    from study import smoke_report as sr
+    _write_runpy_dir(tmp_path)
+    recs = sr.load_records(str(tmp_path))
+    tasks = {f"gen_{i}": {"id": f"gen_{i}", "family": "fam", "ground_truth": [["f()"], ["g()"]]} for i in range(3)}
+    text = sr.build_report(recs, tasks)
+    assert "10. ABSORBING-FAILURE REFIT" in text and "N0 tasks 3" in text
+
+
+def test_loader_keeps_smoke_names_and_does_not_double_count(tmp_path):
+    from study import smoke_report as sr
+    import json as _json
+    for arm in ("N0", "N2", "D", "H"):
+        (tmp_path / f"m_{arm}.jsonl").write_text(_json.dumps(rec("a", arm, [turn(0)])) + "\n", encoding="utf-8")
+    assert len(sr.load_records(str(tmp_path))) == 4
+
+
+def _clean_arms(n):
+    """n tasks: one stop-correct turn never pushed, identical calls in every arm, one refused class-B turn that
+    D recovers and N2 does not, D passes and N0 fails on every task"""
+    out = []
+    for i in range(n):
+        for arm in ("N0", "N2", "D", "H"):
+            ok_b = arm in ("D", "H")
+            out.append(rec(f"t{i}", arm, [turn(0, sc=True, trig=False, calls=[call("a", 0)]),
+                                          turn(1, ok=ok_b, er=0 if arm == "N0" else 1, calls=[call("a", 0)])],
+                           task_pass=arm != "N0"))
+    return out
+
+
+def test_guard_pass_probabilities_known_answer():
+    p = pw.guard_pass(_clean_arms(60), n=100, reps=50, boot=200)
+    assert p["g1"] == 1.0 and p["g2"] == 1.0 and p["guards"] == 1.0
+    assert p["h1"] == 1.0 and p["h2"] == 1.0 and p["deployable"] == 1.0
+    assert p["reps"] == 50 and p["boot"] == 200
+
+
+def test_guard_pass_g1_fails_without_stop_correct_turns():
+    recs = [r for r in _clean_arms(30)]
+    for r in recs:
+        r["turns"] = r["turns"][1:]
+    p = pw.guard_pass(recs, n=50, reps=20, boot=100)
+    assert p["g1"] == 0.0 and p["deployable"] == 0.0
+
+
+def test_guard_pass_restores_bootstrap_size():
+    before = an.BOOT
+    pw.guard_pass(_clean_arms(10), n=20, reps=3, boot=50)
+    assert an.BOOT == before

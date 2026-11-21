@@ -485,10 +485,17 @@ def _read_jsonl(path):
     return out
 
 
+def run_files(runs, arm):
+    """Run files of one arm: `<model>_<arm>.jsonl` (study/smoke.py) and `<model>_<arm>_s<seed>.jsonl` (study/run.py)."""
+    return sorted(set(glob.glob(os.path.join(runs, f"*_{arm}.jsonl")) +
+                      glob.glob(os.path.join(runs, f"*_{arm}_s*.jsonl"))))
+
+
 def load_records(runs, model=None):
+    """Records of every run file under `runs`, in either naming (see `run_files`)."""
     out = []
     for arm in ARMS:
-        for path in sorted(glob.glob(os.path.join(runs, f"*_{arm}.jsonl"))):
+        for path in run_files(runs, arm):
             out += _read_jsonl(path)
     models = {r["model"] for r in out}
     if model:
