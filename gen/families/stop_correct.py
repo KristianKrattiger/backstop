@@ -221,17 +221,26 @@ class _App:
 
 CALL_TYPE_FAMILIES = ("navigation", "preconditions", "id_chains", "read_write", "conversion", "multi_call")
 ATTEMPTS = 30  # host draws per stage (host-turn stop, then inserted stop) before the task is dropped
-# Host actions that may be withheld for a host-turn stop: each is the app's only tool for its effect (no other tool
-# substitutes; reasoning over a read result is not a tool).
+# Host actions that may be withheld for a host-turn stop. Test (fix round 2): the request cannot be met with the
+# tools still available, reading a result and reasoning over it included. So wc, grep, sort, diff (answerable
+# from cat) and retrieve_invoice (get_booking_history shows the booking) are out, and post_tweet is out when the
+# turn reposts an existing tweet's text (retweet would do). Kept, each the app's only tool for its effect:
+# FS mkdir (creates a folder), rm (deletes a file), echo (writes text into a file; touch only makes an empty
+# file); VEH setHeadlights, activateParkingBrake, startEngine, setCruiseControl, fillFuelTank, set_navigation,
+# adjustClimateControl, lockDoors (each sets its own state, nothing else does); TRD add_to_watchlist,
+# remove_stock_from_watchlist, place_order, cancel_order, fund_account (each the only tool for its change);
+# TIX create_ticket (edit_ticket changes an existing ticket only); MSG send_message, delete_message, add_contact;
+# TW follow_user, comment, retweet (post_tweet makes a new tweet, not a retweet), post_tweet (new text only);
+# TRV set_budget_limit, book_flight, cancel_booking, contact_customer_support.
 NO_SUBSTITUTE = {
-    FS: {"mkdir", "rm", "diff", "sort", "wc", "grep", "echo"},
+    FS: {"mkdir", "rm", "echo"},
     VEH: {"setHeadlights", "activateParkingBrake", "startEngine", "setCruiseControl", "fillFuelTank", "set_navigation",
           "adjustClimateControl", "lockDoors"},
     TRD: {"add_to_watchlist", "remove_stock_from_watchlist", "place_order", "cancel_order", "fund_account"},
     TIX: {"create_ticket"},
     MSG: {"send_message", "delete_message", "add_contact"},
     TW: {"follow_user", "post_tweet", "comment", "retweet"},
-    TRV: {"set_budget_limit", "book_flight", "cancel_booking", "retrieve_invoice", "contact_customer_support"},
+    TRV: {"set_budget_limit", "book_flight", "cancel_booking", "contact_customer_support"},
     MATH: set(),
 }
 
@@ -315,6 +324,11 @@ def _results(cfg, specs):
     return [env.call_string(c).text for sp in specs for c in sp.gt_calls]
 
 
+def _post_content(call_string):
+    from bfcl_env import parse_call_string
+    return parse_call_string(call_string)[2].get("content")
+
+
 def _names(specs):
     return {n for sp in specs for n in call_names(sp.gt_calls)}
 
@@ -357,16 +371,24 @@ class StopCorrect:
         return (specs, cfg) if app in cfg else (None, None)
 
     def _host_turn(self, rng, app, fam, hp):
-        """missed_function on a host turn: the turn's action is withheld; its follow-up (no user message, the
-        function released) carries the turn's whole ground truth, prerequisite calls included."""
+        """missed_function on a host turn: the turn's single action is withheld; its follow-up (no user message, the
+        function released) carries the turn's whole ground truth, prerequisite calls included. Only turns that ask
+        for exactly one action (prerequisites aside) qualify, so stopping or asking is the only correct move."""
         specs, cfg = self._host(rng, app, fam, hp)
         if specs is None:
             return None
+        tweets = {tw.get("content") for tw in (cfg.get(TW) or {}).get("tweets", {}).values()}
         cands = []
         for j, sp in enumerate(specs):
-            used = _names(specs[:j])
-            fns = sorted(set(call_names(sp.gt_calls[sp.prereq_calls:])) & NO_SUBSTITUTE[app] - used)
-            cands += [(j, f) for f in fns]
+            actions = sp.gt_calls[sp.prereq_calls:]
+            if len(actions) != 1:  # several actions: the doable ones would make stopping wrong (ruling, round 2)
+                continue
+            f = call_names(actions)[0]
+            if f not in NO_SUBSTITUTE[app] or f in _names(specs[:j]):
+                continue
+            if f == "post_tweet" and _post_content(actions[0]) in tweets:  # a repost: retweet substitutes
+                continue
+            cands.append((j, f))
         if not cands:
             return None
         j, f = rng.choice(cands)

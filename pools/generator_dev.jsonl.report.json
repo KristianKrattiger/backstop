@@ -28,9 +28,9 @@
     "preconditions": 0.187,
     "read_write": 0.2828
   },
-  "prereq_rate_nonstop_turns": 0.2659,
+  "prereq_rate_nonstop_turns": 0.2523,
   "stop_correct_turn_share": 0.1536,
-  "fixable_turns_per_task": 0.7933,
+  "fixable_turns_per_task": 0.7527,
   "stop_correct_duplicates_per_1000": 11.56,
   "turns": 10574
 }

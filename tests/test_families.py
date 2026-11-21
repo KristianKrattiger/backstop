@@ -544,3 +544,36 @@ def test_turn_count_follows_turn_weights():
     from gen.families._common import turn_count
     p = {"turn_weights": {2: 0, 3: 1, 4: 0, 5: 0}}
     assert {turn_count(random.Random(s), p) for s in range(50)} == {3}
+
+
+# --- Task 7 fix round 2 (2026-11-21) -----------------------------------------------------------------------
+
+def test_withheld_function_has_no_substitute_among_available_tools():
+    """A request can't be met with the remaining tools: no read-then-reason FS tools (wc, grep, sort, diff can be
+    answered from cat), and no post_tweet that reposts an existing tweet's text (retweet would do)."""
+    from gen.families.stop_correct import FS, NO_SUBSTITUTE
+    assert NO_SUBSTITUTE[FS] == {"mkdir", "rm", "echo"}
+    assert "retrieve_invoice" not in NO_SUBSTITUTE["TravelAPI"]
+    for t in _valid("stop_correct", range(1000, 2000)):
+        for k, names in (t.get("missed_function") or {}).items():
+            assert not set(names) & {"wc", "grep", "sort", "diff", "cat", "tail", "retrieve_invoice"}, (t["id"], names)
+            if "post_tweet" in names:
+                post = next(s for s in t["ground_truth"][int(k)] if s.startswith("post_tweet"))
+                content = parse_call_string(post)[2]["content"]
+                tweets = (t["initial_config"].get("TwitterAPI") or {}).get("tweets", {})
+                assert all(content != tw["content"] for tw in tweets.values()), (t["id"], content)
+
+
+def test_withheld_function_stop_turn_is_a_single_action_request():
+    """Controller ruling: stopping or asking must be the only correct move, so a withheld-function stop turn's
+    request maps to exactly one action (prerequisite calls aside), the withheld one."""
+    seen = 0
+    for t in _valid("stop_correct", range(1000, 2000)):
+        missed = t.get("missed_function")
+        if not missed:
+            continue
+        k = int(next(iter(missed)))
+        actions = t["ground_truth"][k][t["prereq_calls"][k]:]
+        assert len(actions) == 1 and parse_call_string(actions[0])[0] in missed[str(k)], (t["id"], actions)
+        seen += 1
+    assert seen >= 300
