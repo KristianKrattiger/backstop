@@ -21,7 +21,7 @@ What is measured (all on dev data, spec 5.1):
 `--check` recomputes every measured and derived value (CHECKED) and compares it with gen/mix.py.
 - backstop why_gate.txt: the skipped-prerequisite share of refused B turns is parsed (the script fails if the
   line is missing) and recorded in the report as the downstream check for Task 8. It does not set a parameter
-  (controller ruling R-A, 2026-11-21: it is a share of failing turns, not of all turns).
+  (controller ruling R-A, 2026-11-21: it is a share of refused B turns, not of all turns).
 """
 import argparse
 import ast
@@ -408,11 +408,12 @@ def report(m):
         "",
         "DEVIATION FROM THE PLAN (controller ruling R-A, 2026-11-21; designer's call, goes to the owner at the",
         "Task 8 checkpoint): the plan set one PREREQ_RATE to the midpoint of the skipped-prerequisite share in",
-        "backstop's why_gate.txt (38-44% in the spec). That figure is a share of FAILING trigger turns, not the",
-        "share of turns that HAVE a prerequisite a model could skip, which is what the generator's parameter means.",
+        "backstop's why_gate.txt (38-44% in the spec). That figure is a share of refused clean B turns in N1/N2",
+        "(passing and failing) whose error is a skipped prerequisite, not the share of turns that HAVE a",
+        "prerequisite a model could skip, which is what the generator's parameter means.",
         "Each family's per-turn prerequisite rate is instead the share of its BFCL base ground-truth turns with",
         "prerequisite structure (rule below). The why_gate figure is parsed and kept here as the downstream check",
-        "to run on smoke N0 data in Task 8.",
+        "to run on smoke N2 data in Task 8.",
         "",
         "SOURCES",
         "  BFCL base: adapters/bfcl/vendor/bfcl/data/questions.json + answers.json (bfcl_env.load_tasks)",
@@ -520,15 +521,15 @@ def report(m):
         "    does not measure naming the needed form.",
         "",
         "DOWNSTREAM CHECK FOR TASK 8 (from backstop why_gate.txt M5; sets no parameter)",
-        "  Skipped-prerequisite share of refused B (failing trigger) turns:",
+        "  Skipped-prerequisite share of refused clean B turns in N1/N2 (passing and failing):",
     ]
     for (model, arm), (k, n) in sorted(why.items()):
         out.append(f"    {model} {arm}: {k}/{n} = {k / n:.3f}")
     lo, hi = min(shares.values()), max(shares.values())
     out += [
         f"  range over model x arm: {lo:.3f}-{hi:.3f}; the spec quotes 38-44% (midpoint 0.41).",
-        "  Task 8: on smoke N0 data from the generator-dev pool, compute the share of failing trigger turns that",
-        "  are skipped-prerequisite (same M5 classification) and compare it with 38-44%.",
+        "  Task 8: on smoke N2 data, compute the share of refused clean B turns (passing and failing) that are",
+        "  skipped-prerequisite (same M5 classification) and compare it with 38-44%.",
         "",
     ]
     return "\n".join(out)
