@@ -1,0 +1,111 @@
+D (diag/diagnose.py) on backstop dev run files -- dev data, in-sample, exploratory
+Sources (read-only): stage1 N2 (study/runs/*_N2.jsonl), stage2 F2 (stage2/runs/*_F2_s*.jsonl), probe H (probe/runs/*_H.jsonl)
+Unit: first error refusal of a turn. Conversation passed to diagnose is reconstructed from run files
+(user messages + calls/results; no assistant text or refusal feedback), so it is approximate.
+Cases before dedupe: 2029; after dedupe on (set, task, turn, calls-prefix): 1748
+
+Overall
+  all error refusals                 n= 1748  fired= 420  coverage=0.240  hits= 249  precision=0.593
+  skipped-prerequisite subset        n=  631  fired= 290  coverage=0.460  hits= 248  precision=0.855
+
+By model
+  llama3.1:8b                        n= 1221  fired= 268  coverage=0.219  hits= 171  precision=0.638
+  qwen2.5:7b                         n=  527  fired= 152  coverage=0.288  hits=  78  precision=0.513
+
+By model, skipped-prerequisite subset
+  llama3.1:8b                        n=  437  fired= 189  coverage=0.432  hits= 170  precision=0.899
+  qwen2.5:7b                         n=  194  fired= 101  coverage=0.521  hits=  78  precision=0.772
+
+By source
+  probe H                            n=   25  fired=   7  coverage=0.280  hits=   5  precision=0.714
+  stage1 N2                          n= 1314  fired= 305  coverage=0.232  hits= 181  precision=0.593
+  stage2 F2                          n=  409  fired= 108  coverage=0.264  hits=  63  precision=0.583
+
+By source, skipped-prerequisite subset
+  probe H                            n=   15  fired=   7  coverage=0.467  hits=   5  precision=0.714
+  stage1 N2                          n=  448  fired= 205  coverage=0.458  hits= 180  precision=0.878
+  stage2 F2                          n=  168  fired=  78  coverage=0.464  hits=  63  precision=0.808
+
+By error class
+  auth                               n=   58  fired=  46  coverage=0.793  hits=  27  precision=0.587
+  invalid_argument                   n=  415  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  not_found_other                    n=  403  fired=  76  coverage=0.189  hits=  51  precision=0.671
+  not_found_path                     n=  269  fired= 107  coverage=0.398  hits=  51  precision=0.477
+  other                              n=  395  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  precondition                       n=  203  fired= 191  coverage=0.941  hits= 120  precision=0.628
+  unknown_function                   n=    5  fired=   0  coverage=0.000  hits=   0  precision=  -  
+
+By error class, skipped-prerequisite subset
+  auth                               n=   28  fired=  27  coverage=0.964  hits=  27  precision=1.000
+  invalid_argument                   n=  138  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  not_found_other                    n=   91  fired=  56  coverage=0.615  hits=  51  precision=0.911
+  not_found_path                     n=  121  fired=  57  coverage=0.471  hits=  50  precision=0.877
+  other                              n=  101  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  precondition                       n=  150  fired= 150  coverage=1.000  hits= 120  precision=0.800
+  unknown_function                   n=    2  fired=   0  coverage=0.000  hits=   0  precision=  -  
+
+Most frequent fired hints (failed call -> hint names: hits/fired)
+  startEngine -> lockDoors: 86/125
+  estimate_distance -> get_zipcode_based_on_city: 51/76
+  startEngine -> pressBrakePedal: 32/57
+  echo -> cd, ls, find: 11/20
+  mv -> cd, ls, find: 16/19
+  cp -> cd, ls, find: 12/19
+  create_ticket -> ticket_login: 10/19
+  post_tweet -> authenticate_twitter: 13/18
+  tail -> cd, ls, find: 2/12
+  cat -> cd, ls, find: 6/10
+  sort -> cd, ls, find: 0/8
+  send_message -> message_login: 3/7
+  diff -> cd, ls, find: 0/6
+  grep -> cd, ls, find: 3/4
+  wc -> cd, ls, find: 0/4
+  setCruiseControl -> startEngine: 2/4
+  place_order -> fund_account, withdraw_funds: 0/3
+  rmdir -> cd, ls, find: 1/2
+  tail -> ls, find: 0/1
+  cp -> ls, find: 0/1
+  withdraw_funds -> trading_login: 0/1
+  rm -> cd, ls, find: 0/1
+  view_messages_sent -> message_login: 1/1
+  startEngine -> releaseBrakePedal: 0/1
+  fund_account -> withdraw_funds: 0/1
+
+Most frequent unhelped skipped-prerequisite cases (failed call -> first remaining GT name, class)
+  place_order -> get_stock_info [invalid_argument]: 34
+  startEngine -> pressBrakePedal [precondition]: 18
+  create_ticket -> ticket_login [invalid_argument]: 11
+  get_flight_cost -> list_all_airports [other]: 10
+  book_flight -> get_flight_cost [other]: 9
+  grep -> cd [not_found_path]: 8
+  echo -> touch [not_found_path]: 8
+  mkdir -> cd [other]: 7
+  book_flight -> purchase_insurance [other]: 7
+  echo -> cd [not_found_path]: 7
+  touch -> cd [other]: 7
+  fillFuelTank -> displayCarStatus [invalid_argument]: 6
+  startEngine -> liter_to_gallon [precondition]: 6
+  lockDoors -> liter_to_gallon [other]: 6
+  displayCarStatus -> check_tire_pressure [invalid_argument]: 5
+  book_flight -> retrieve_invoice [other]: 5
+  set_budget_limit -> compute_exchange_rate [invalid_argument]: 4
+  touch -> cat [other]: 4
+  mkdir -> cp [other]: 4
+  cp -> cd [not_found_path]: 4
+
+Check: recomputed remaining names equal the probe H stored hint_names in 139/139 cases
+
+Tuning log (in-sample; overall coverage/precision | skipped-prerequisite coverage/precision)
+v1  classes + auth + precondition matching + locate (cd/ls/find) for path-like not found
+      0.289/0.468 | 0.472/0.772
+v2  locate skipped when the failed call is itself a locator, or a navigation function already succeeded in the
+    current request                                   0.268/0.496 | 0.458/0.779
+v3  locate only when the missing name appears in a user message (refusals excluded)
+      0.197/0.576 | 0.371/0.842
+    (variant also requiring the name absent from earlier tool results: 0.185/0.579 | 0.353/0.839; not kept)
+v4  provider for non-path not found whose subject is not a parameter name: getter matching the failed call's
+    parameter descriptions                            0.246/0.579 | 0.460/0.855
+v5  provider also skipped when the subject appears in a parameter description (final)
+      0.240/0.593 | 0.460/0.855
+Stopped at v5: skipped-prerequisite precision did not improve from v4 to v5 (v5 kept: it raised overall precision
+and changed nothing on the subset).
