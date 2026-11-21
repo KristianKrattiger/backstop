@@ -144,11 +144,35 @@ def n_for(effect_h1, effect_h2, d_coverage, sims=5000, inputs=None):
 CANDIDATE_N = (275, 675, 1000, 1500)   # the owner's options for the registered N (PREREG section 9C)
 
 
-def candidate_rows(disc, disc_hi, sims=5000):
-    """Analytic H2 power at +EFFECT_H2 and MDE (power TARGET, one-sided ALPHA) at every candidate N, at the measured
+def h2_power_exact(n, disc, gain):
+    """H2 power computed exactly (no simulation), same model as `h2_pvalues`: m ~ Bin(n, d) discordant tasks with
+    d = max(disc, gain), b | m ~ Bin(m, (d + gain) / 2d), reject when the exact one-sided sign test p < ALPHA."""
+    d = max(disc, gain)
+    if d <= 0:
+        return 0.0
+    m = np.arange(n + 1)
+    pm = binom.pmf(m, n, d)
+    q = (d + gain) / (2 * d)
+    # smallest b with P(X >= b | m, 1/2) < ALPHA; P(reject | m) = P(B >= that b | m, q)
+    crit = binom.isf(ALPHA, np.maximum(m, 1), 0.5).astype(int) + 1
+    crit = np.where(_p_sign(crit - 1, m) < ALPHA, crit - 1, crit)   # guard the discrete boundary
+    reject = np.where(m > 0, binom.sf(crit - 1, np.maximum(m, 1), q), 0.0)
+    return float(np.sum(pm * reject))
+
+
+def mde_h2_exact(n, disc):
+    """smallest gain (grid of 0.005) with exact H2 power >= TARGET at n tasks"""
+    for g in GAIN_GRID:
+        if h2_power_exact(n, disc, g) >= TARGET:
+            return g
+    return None
+
+
+def candidate_rows(disc, disc_hi):
+    """Exact H2 power at +EFFECT_H2 and MDE (power TARGET, one-sided ALPHA) at every candidate N, at the measured
     discordance and at its Wilson upper bound."""
-    return [{"n": n, "power_lo": h2_power(n, disc, EFFECT_H2, sims), "power_hi": h2_power(n, disc_hi, EFFECT_H2, sims),
-             "mde_lo": mde_h2(n, disc, sims), "mde_hi": mde_h2(n, disc_hi, sims)} for n in CANDIDATE_N]
+    return [{"n": n, "power_lo": h2_power_exact(n, disc, EFFECT_H2), "power_hi": h2_power_exact(n, disc_hi, EFFECT_H2),
+             "mde_lo": mde_h2_exact(n, disc), "mde_hi": mde_h2_exact(n, disc_hi)} for n in CANDIDATE_N]
 
 
 def mde_h2(n, disc, sims=5000):
@@ -414,9 +438,10 @@ def report(runs=RUNS, sims=5000, allow_incomplete=False, guard_reps=GUARD_REPS, 
               f"{_f(n_h1(EFFECT_H1, m['b_counts'], rn, cov, sims), 'd')} "
               f"(fired-turn recovery {_f(fired_recovery(EFFECT_H1, rn, cov))})")
     P("")
-    P(f"ANALYTIC H2 POWER AND MDE AT THE CANDIDATE N (exact one-sided McNemar at {ALPHA}, power target {TARGET}; the "
-      "owner picks the registered N from these; GPU h at the measured minutes per task)")
-    for r in candidate_rows(m["disc"], hi_inputs["disc"], sims):
+    P(f"ANALYTIC H2 POWER AND MDE AT THE CANDIDATE N (exact one-sided McNemar at {ALPHA}, power target {TARGET}; power "
+      "computed exactly by summing over the discordant count, no simulation; MDE on a 0.005 grid; the owner picks the "
+      "registered N from these; GPU h at the measured minutes per task)")
+    for r in candidate_rows(m["disc"], hi_inputs["disc"]):
         gh = f"{r['n'] * mpt / 60:.1f} GPU h" if mpt else "GPU h n/a"
         P(f"  N {r['n']} ({gh}): H2 power at +{EFFECT_H2:.2f} {r['power_lo']:.3f} (measured disc {m['disc']:.3f}), "
           f"{r['power_hi']:.3f} (disc upper bound {hi_inputs['disc']:.3f}); MDE {_f(r['mde_lo'])} / {_f(r['mde_hi'])}")

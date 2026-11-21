@@ -563,9 +563,28 @@ def test_other_labels_do_not_run_the_hash_check(tmp_path):
 
 
 def test_power_candidate_rows_cover_every_candidate_n_at_both_discordances():
-    rows = pw.candidate_rows(0.075, 0.199, sims=400)
+    rows = pw.candidate_rows(0.075, 0.199)
     assert [r["n"] for r in rows] == list(pw.CANDIDATE_N) == [275, 675, 1000, 1500]
     for r in rows:
         assert set(r) >= {"n", "power_lo", "power_hi", "mde_lo", "mde_hi"}
         assert r["mde_lo"] <= r["mde_hi"]
-        assert r["mde_lo"] == pw.mde_h2(r["n"], 0.075, 400)
+        assert r["mde_lo"] == pw.mde_h2_exact(r["n"], 0.075)
+
+
+def test_any_confirmatory_label_variant_runs_the_hash_check(tmp_path):
+    with pytest.raises(SystemExit):
+        an.main(SMOKE, str(tmp_path / "r.txt"), label="confirmatory (test split)", pool=POOL, check=lambda: False)
+
+
+def test_h2_power_exact_matches_the_reviewers_values():
+    hi = st.wilson(3, 40)[1]   # the smoke's discordance upper bound, unrounded (0.1986...), as power.py uses it
+    assert pw.h2_power_exact(1000, 0.075, 0.025) == pytest.approx(0.8021, abs=5e-4)
+    assert pw.h2_power_exact(675, hi, 0.05) == pytest.approx(0.814, abs=5e-4)
+    assert pw.h2_power_exact(275, hi, 0.05) == pytest.approx(0.414, abs=5e-4)
+    assert pw.h2_power_exact(1000, hi, 0.05) == pytest.approx(0.9392, abs=5e-4)
+    assert pw.mde_h2_exact(1000, 0.075) == 0.025 and pw.mde_h2_exact(1000, hi) == 0.045
+
+
+def test_h2_power_exact_agrees_with_the_simulation():
+    for n, d, g in ((675, 0.075, 0.05), (1500, 0.199, 0.03)):
+        assert pw.h2_power_exact(n, d, g) == pytest.approx(pw.h2_power(n, d, g, sims=5000), abs=0.02)

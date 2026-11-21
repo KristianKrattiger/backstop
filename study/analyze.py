@@ -469,9 +469,9 @@ def build_report(records, tasks, label):
 
 def main(runs_dir, out, *, label, pool=DEFAULT_POOL, model=None, check=None):
     """label (required, no default) names the data in the report header, e.g. "confirmatory" or "smoke (exploratory)".
-    With label "confirmatory" the frozen-file hashes are checked first (`study/hashes.py` `check`, or `check`) and the
+    With a label starting "confirmatory" the frozen-file hashes are checked first (`study/hashes.py` `check`, or `check`) and the
     analysis refuses on a mismatch."""
-    if label == "confirmatory":
+    if label.startswith("confirmatory"):
         if check is None:
             from study import hashes
             check = hashes.check

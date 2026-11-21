@@ -421,9 +421,9 @@ def build_report(records, tasks, model=None, label=None):
     else:
         P("  like-for-like line needs N2 records")
     if "N0" in A:
-        for label, clean in (("clean history", True), ("any history", False)):
+        for hist, clean in (("clean history", True), ("any history", False)):
             s = skipped_prereq_share(A["N0"], tasks, clean_only=clean)
-            P(f"  failing N0 trigger turns, {label} (a different population from backstop's; no reference value): "
+            P(f"  failing N0 trigger turns, {hist} (a different population from backstop's; no reference value): "
               f"{frac(s['skipped'], s['failing_trigger'])}")
     else:
         P("  no N0 records")
@@ -434,8 +434,9 @@ def build_report(records, tasks, model=None, label=None):
             P(f"  {str(f):<16} tasks {v['tasks']:>3}  success {frac(v['pass'], v['tasks'])}   "
               f"trigger at first stop on fixable turns {frac(v['trigger'], v['fixable'])}")
 
-    P("\n10. ABSORBING-FAILURE REFIT (secondary, exploratory; N0 reference, N2 treated; model and code from "
-      "backstop evidence/scripts/why_gate.py M3, see the provenance comment in study/smoke_report.py)")
+    P(f"\n10. ABSORBING-FAILURE REFIT ({'secondary' if label else 'secondary, exploratory'}; N0 reference, N2 "
+      "treated; model and code from backstop evidence/scripts/why_gate.py M3, see the provenance comment in "
+      "study/smoke_report.py)")
     if "N0" in A and "N2" in A:
         f = absorbing_fit(A["N0"], A["N2"])
         P(f"  N0 tasks {f['n_tasks']}; consecutive checked-turn pairs {f['pairs']}; after-pass failures "
@@ -449,13 +450,15 @@ def build_report(records, tasks, model=None, label=None):
         if f["r_needed"] is not None:
             P(f"  IMPLIED RECOVERY r NEEDED FOR +{TARGET_GAIN:.2f}: {f['r_needed']:.3f}")
         else:
-            P(f"  IMPLIED RECOVERY r NEEDED FOR +{TARGET_GAIN:.2f}: unreachable or undefined with this smoke's data")
+            P(f"  IMPLIED RECOVERY r NEEDED FOR +{TARGET_GAIN:.2f}: unreachable or undefined with "
+              f"{'these data' if label else 'this smoke' + chr(39) + 's data'}")
     else:
         P("  needs N0 and N2 records")
 
     if any("cached_calls" in r for r in records):
         b = branching(records)
-        P("\n11. BRANCHING (exploratory; Amendment 1, P1: the arms of a task share one response cache)")
+        P(f"\n11. BRANCHING ({'' if label else 'exploratory; '}Amendment 1, P1: the arms of a task share one "
+          "response cache)")
         P("  model calls per arm, cached (served from the shared cache) / fresh (sent to the model): "
           + "; ".join(f"{a} {b['cached'][a]}/{b['fresh'][a]}" for a in ARMS if a in b["cached"]))
         P("  (the cached/fresh split per arm depends on the shuffled arm order: the first arm of a task pays for the "

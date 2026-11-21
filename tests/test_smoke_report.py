@@ -252,3 +252,14 @@ def test_cli_label_reaches_the_header(tmp_path, monkeypatch):
     out = tmp_path / "r.txt"
     sr.main(["--runs", str(tmp_path), "--out", str(out), "--label", "confirmatory (test split)"])
     assert out.read_text(encoding="utf-8").splitlines()[0].endswith("confirmatory (test split), n=1 tasks, seed 1")
+
+
+def test_labelled_report_never_calls_the_data_exploratory_or_a_smoke():
+    recs = _one_task_recs()
+    for r in recs:
+        r["cached_calls"], r["fresh_calls"] = 0, 1   # branched records: section 11 prints too
+    text = sr.build_report(recs, {"t1": task("t1")}, label="confirmatory (test split)")
+    assert "10. ABSORBING-FAILURE REFIT (secondary;" in text
+    assert "exploratory" not in text.lower() and "this smoke" not in text.lower()
+    plain = sr.build_report(recs, {"t1": task("t1")})
+    assert "10. ABSORBING-FAILURE REFIT (secondary, exploratory;" in plain

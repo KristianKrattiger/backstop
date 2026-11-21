@@ -280,20 +280,23 @@ D-N0 discordance 3/40 = 0.075 (Wilson 95% [0.026, 0.199]); refused class-B turns
 0.375; r_N2 1/13 = 0.077; D hint coverage on refused class-B turns 8/15 = 0.533; 0.965 minutes per task over
 all four arms. GPU h = n x 0.965 / 60 (`power.txt` line 18).
 
-**A. Analytic H1/H2 power** (5,000 simulations per point, alpha 0.025 one-sided, Holm's first step, target
-0.80; `power.txt` lines 3, 12-23):
+**A. Analytic H1/H2 power** (alpha 0.025 one-sided, Holm's first step, target 0.80). The test is exact
+(McNemar sign test); in `power.txt` lines 3 and 12-51 its power is **simulated** (5,000 draws per point, so power
+is good to about +/-0.01 and an MDE to about one 0.005 grid step); the candidate-N table below is computed
+**exactly** (summing over the number of discordant tasks, no simulation):
 - Joint power for H1 (r_D 0.40) and H2 (+0.05) needs n = 275 at the measured discordance 0.075 (line 15) and
   n = 675 at its Wilson upper bound 0.199 (line 16).
-- At n = 675: H2 power at +0.05 is 0.999 at the measured discordance and **0.824 at the upper bound** (the
-  pessimistic case); minimum detectable H2 gain (MDE, power 0.80) 0.035 and 0.050 (line 23; sensitivity
+- At n = 675 (simulated): H2 power at +0.05 is 0.999 at the measured discordance and 0.824 at the upper
+  bound (exact: 0.814, table below); minimum detectable H2 gain (MDE, power 0.80) 0.035 and 0.050 (line 23; sensitivity
   lines 39-43). At n = 2775, the most that fits 45 h: 0.015 and 0.025 (line 21).
-- **At every candidate N** (exact one-sided McNemar at 0.025, power 0.80; `power.txt` lines 53-57):
+- **At every candidate N** (exact power; one-sided 0.025; MDE = smallest gain on a 0.005 grid with power
+  >= 0.80; `power.txt` lines 53-57; the upper bound is used unrounded, 0.1986):
 
 | N | GPU h | H2 power at +0.05, measured disc 0.075 | same, disc upper bound 0.199 | MDE (measured / upper bound) |
 |---|---|---|---|---|
-| 275 | 4.4 | 0.850 | 0.400 | 0.050 / 0.080 |
-| 675 | 10.9 | 0.999 | 0.824 | 0.035 / 0.050 |
-| 1000 | 16.1 | 1.000 | 0.940 | 0.030 / 0.045 |
+| 275 | 4.4 | 0.851 | 0.414 | 0.050 / 0.080 |
+| 675 | 10.9 | 0.999 | 0.814 | 0.035 / 0.050 |
+| 1000 | 16.1 | 1.000 | 0.939 | 0.025 / 0.045 |
 | 1500 | 24.1 | 1.000 | 0.991 | 0.025 / 0.035 |
 
   A null H2 reads as "no gain of at least the MDE at the registered N", not "no effect" (Amendment 1 P2).
@@ -320,7 +323,8 @@ the planning targets, and 40 source tasks make it a rough guide, not a power cla
 (`power.txt` lines 31-36.) **Read with care:** the smoke has c = 0 (no task where N0 passes and D fails),
 so no resample fails H2. P(H2) and P("Deployable ...") are therefore **optimistic upper bounds**, driven
 only by the guardrails and H1 (line 30). The pessimistic counterpart is the analytic H2 power at the
-discordance's upper bound in A (0.824 at +0.05, n = 675). **G2 is the limiter:** the smoke's post-fork
+discordance's upper bound in A (exact 0.814 at +0.05, n = 675; `power.txt` line 30 prints the simulated
+0.824). **G2 is the limiter:** the smoke's post-fork
 wrong-action ratio is 1.154 against the 1.744 ceiling (`analyze_smoke_branched.txt` line 11), and only at
 larger n does its bootstrap bound fall under the ceiling reliably.
 
@@ -330,7 +334,7 @@ larger n does its bootstrap bound fall under the ceiling reliably.
 |---|---|---|---|---|
 | 275 | 4.4 | 0.476 | 0.050 / 0.080 | joint H1/H2 n at the measured discordance |
 | 675 | 10.9 | 0.826 | 0.035 / 0.050 | joint H1/H2 n at the discordance's upper bound (earlier recommendation, ledger line 140) |
-| 1000 | 16.1 | 0.929 | 0.030 / 0.045 | **designer's recommendation**: guardrail pass probability above 0.9 at 16.1 GPU h |
+| 1000 | 16.1 | 0.929 | 0.025 / 0.045 | **designer's recommendation**: guardrail pass probability above 0.9 at 16.1 GPU h |
 | 1500 | 24.1 | 0.982 | 0.025 / 0.035 | more margin on G2 |
 
 **Registered N = [OWNER DECISION: ____ ]** (GPU h = N x 0.965 / 60). The test pool stays k = 3,000 for any
@@ -643,17 +647,17 @@ cited text.
 - `scripts/build_pool.py` 4610738de739b78a544cfcbec7ad15fc9219788d6ec5c071ba0dceac865f98bd
 - `scripts/dev_eval_d.py` 3b7a019095d91aafb5ba67deedd0061c2ccf7f16ab9b78edf21fec0497658bbf
 - `study/__init__.py` c5cd803aa4d828468afc561b91d80520943dd9e68cf2619555d7246c0499f805
-- `study/analyze.py` db1973000fb0365654819e9ed22816f290fe3825d3f43e5dd5572d4cba71f624
+- `study/analyze.py` eb1770fc1a657ded2b229e40b2a5216479fed07ac32332e7e90eaf5769058d3b
 - `study/hashes.py` 4c1058a99ef20e5efc6ee56a928ca4f939372dfc8e0645d114bd8dfee0538317
 - `study/margins.py` bacf889204cadc2c5762079074e1136f58355b83401d9df599f9e49be0b4a246
-- `study/power.py` 2b899786f88e4e3394cc988eac4fb77382bbf2d15f1f44c7985de4efac2791f2
+- `study/power.py` 81ad9a999bf7fbf4d89dd53f1a262ca0d2bb0cb136e9c167387b738da28f7920
 - `study/run.py` a49bf3c2503428f9183bf045cdc799eafaf0496b5a90380acd214f7e0d386de0
 - `study/runlib.py` dda32a6c74dcada1c347e210c5fc989c2c10ae072fd6e1da06abb10102354d70
 - `study/seeds.py` 5bbd4d49bc2797c87035098ef95a3c080f6001bfeff59247b974776594e144d4
 - `study/smoke.py` d284d3e527886e4702570df42e80bf3b5d5c3dc4593f99abc007b89da8b82462
-- `study/smoke_report.py` 6ef6ac38e55ae8c28a18090f2750b186a4dcbe2184beeb8154a26a08b841bd77
+- `study/smoke_report.py` 6fff278d72d6a0e999f27b084d237a6194f370b259761514a022f5be915c0946
 - `study/stattests.py` 1675f11967156b7ee54a6bcb05251516222967efe7c0d4f1b1d7a195c9ecdcde
-- `tests/test_analyze.py` 45fca2acc3aba29005403f884a210b9810fdaf5c6959008d14bbaa6745bac0dd
+- `tests/test_analyze.py` 8b1edb557027c04c8f382980842781f27978ff49f9b4d0edef17f1bc3653dbf4
 - `tests/test_branch.py` e252a397c21b1c26e0e278efea963a168810f583aeeeafa9a557e7df3644be4e
 - `tests/test_diagnose.py` 407938e9e8223ccf90648f6cf5d5f7b685694515ea1a23d7536344d11a26162b
 - `tests/test_families.py` f281a71a7721335a280064552ab608a734855b76e74d6e687ff68a9545501b65
@@ -665,6 +669,6 @@ cited text.
 - `tests/test_pool.py` 1c49454f76eb067ddb4f7473be41c3e7be9275386b66f2c9ae11689981fec141
 - `tests/test_run.py` 5853198c8b8dee0c530138b9826e245a8b0ff6bdd4b7fed63ec166b68749cddc
 - `tests/test_smoke.py` 7917eeeb9bc7c8cfe306828f3ef71c0d5937605218db40f0710db90b4c024cdb
-- `tests/test_smoke_report.py` a3679885bca18a219480e669fed60e6ddfd728810703a2d79eaf20fe5408eeeb
+- `tests/test_smoke_report.py` 747ae20d17bafdcff9a3846b6db126e29499c06e28ca7be7979c375d8e71d4df
 - `tests/test_vendor.py` 61d9722b0c3bb29daf4e048e69f3fbae6e6fb1ef73b4fc4528cf85fabcb012ee
 <!-- hashes:end -->
