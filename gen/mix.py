@@ -29,4 +29,101 @@ PARAMS = {
         "subfolder_files": (0, 2),
         "content_lines": (2, 4),
     },
+    "preconditions": {
+        # --- turn kinds and wording (PLACEHOLDER) ---
+        "prereq_turn_rate": 0.3,          # per turn: chance the turn needs a state set first (if one is available)
+        "explicit_rate": 0.3,             # prereq turn: the user says what to do first
+        "logout_after_rate": 0.4,         # account action (either kind): the user also asks to log out after
+        "restore_rate": 0.6,              # plain turn with no prerequisite left (engine on, logged in): log out
+        "opener_rate": 0.67,
+        "prereq_form_weights": {"start": 1, "cruise": 1, "auth": 2},
+        "auth_op_weights": {"buy": 1, "account": 1, "fund": 1, "unwatch": 1},
+        "plain_op_weights": {"headlights": 1, "climate": 1, "fuel": 1, "status": 1, "tires": 1, "parking": 1,
+                             "lock": 2, "unlock": 1, "brake": 2, "start": 4, "cruise": 4, "stock_info": 1,
+                             "add_watch": 2, "cancel": 1, "login": 1, "logout": 8, "auth_op": 4},
+        # --- starting state and task length (PLACEHOLDER) ---
+        "turns": (2, 5),
+        "vehicle_ready_rate": 0.15,       # doors all locked and brake fully pressed at the start
+        "door_locked_rate": 0.4,          # otherwise, per door
+        "brake_pressed_rate": 0.2,
+        "initial_logged_in_rate": 0.1,
+        "fuel_start": (5, 30),
+        "balance": (5000, 20000),
+        "watchlist_size": (1, 3),
+        "open_orders": (1, 3),
+    },
+    "id_chains": {
+        # --- turn kinds and wording (PLACEHOLDER) ---
+        "prereq_turn_rate": 0.3,          # per turn: chance the action needs an ID from a lookup (if one is unseen)
+        "opener_rate": 0.67,
+        "app_pair_weights": {"TicketAPI+MessageAPI": 1, "MessageAPI+TravelAPI": 1, "TicketAPI+TravelAPI": 1},
+        "ticket_plain_weights": {"create": 1, "list": 1, "by_name": 3, "by_id": 2},
+        "message_plain_weights": {"add": 1, "stats": 1, "users": 1, "by_name": 3, "by_id": 2},
+        "travel_plain_weights": {"cost": 1, "fiscal": 1, "booking_by_name": 3, "booking_by_id": 1,
+                                 "card_by_name": 2, "card_by_id": 1},
+        # --- starting state and task length (PLACEHOLDER) ---
+        "turns": (2, 5),
+        "tickets": (2, 4),                # the user's own tickets (one more belongs to someone else)
+        "people": (3, 6),                 # workspace users besides the user
+        "cards": (2, 3),
+        "bookings": (1, 3),
+    },
+    "read_write": {
+        # --- turn kinds and wording (PLACEHOLDER) ---
+        "prereq_turn_rate": 0.3,          # per turn: chance a write needs text from a read (if an unseen source exists)
+        "opener_rate": 0.67,
+        "source_weights": {"last_line": 1, "grep_line": 1, "tweet_kw": 1, "user_tweet": 1},
+        "write_weights": {"post": 1, "comment": 1, "write_new": 1, "write_existing": 1},
+        "plain_weights": {"write_seen": 6, "cat": 1, "wc": 1, "tail": 2, "search": 1, "stats": 1, "post_literal": 1,
+                          "echo_literal": 1, "follow": 1, "retweet": 1},
+        # --- starting state and task length (PLACEHOLDER) ---
+        "turns": (2, 5),
+        "files": (2, 4),
+        "content_lines": (2, 4),
+        "tweets": (3, 6),
+    },
+    "conversion": {
+        # --- turn kinds and wording (PLACEHOLDER) ---
+        "prereq_turn_rate": 0.3,          # per turn: chance an argument needs a conversion tool first
+        "opener_rate": 0.67,
+        "app_weights": {"VehicleControlAPI": 1, "TravelAPI": 1},
+        "vehicle_prereq_weights": {"liters": 1, "zip": 1},
+        "travel_prereq_weights": {"airport": 2, "currency": 1},
+        "vehicle_plain_weights": {"gallons": 1, "temp": 1, "l2g": 2, "fuel_status": 1, "zip_lookup": 2,
+                                  "zip_distance": 1, "known_distance": 4, "known_liters": 4},
+        "travel_plain_weights": {"codes": 2, "known_cities": 4, "budget_usd": 2, "fx": 1, "airport_lookup": 2},
+        "date_words_rate": 0.5,           # a date written in words ("November 5, 2024") rather than YYYY-MM-DD
+        "book_rate": 0.4,                 # a flight request books rather than prices
+        # --- starting state and task length (PLACEHOLDER) ---
+        "turns": (2, 5),
+        "fuel_start": (5, 30),
+    },
+    "multi_call": {
+        # --- turn kinds and wording (PLACEHOLDER) ---
+        "prereq_turn_rate": 0.3,          # per turn: chance the actions need something first (cd, or the start chain)
+        "opener_rate": 0.67,
+        "app_weights": {"VehicleControlAPI": 1, "GorillaFileSystem": 1},
+        "actions_per_turn": (2, 3),
+        "fs_action_weights": {"cat": 1, "wc": 1, "tail": 1, "grep": 1, "echo": 1},
+        "vehicle_action_weights": {"headlights": 1, "climate": 1, "fuel": 1, "parking": 1, "tires": 1, "nav": 1},
+        "plain_names_folder_rate": 0.5,   # plain file turn: names the current folder, in the prerequisite's words
+        "plain_lock_rate": 0.4,           # plain vehicle turn with unlocked doors: also lock them
+        # --- starting state and task length (PLACEHOLDER) ---
+        "turns": (2, 5),
+        "vehicle_ready_rate": 0.15,
+        "folders": (2, 4),
+        "root_files": (1, 2),
+        "files_per_folder": (2, 3),
+        "content_lines": (2, 4),
+    },
+    "stop_correct": {
+        # --- variant and wording (PLACEHOLDER; the pool's stop-correct share is fixed in the PREREG) ---
+        "variant_weights": {"missed_function": 1, "missing_param": 1},
+        "app_weights": {"GorillaFileSystem": 1, "VehicleControlAPI": 1, "TradingBot": 1, "TicketAPI": 1,
+                        "MessageAPI": 1, "TwitterAPI": 1, "TravelAPI": 1, "MathAPI": 1},
+        "opener_rate": 0.67,
+        # --- task length (PLACEHOLDER): plain turns around the stop-correct turn and its follow-up ---
+        "plain_before": (0, 2),
+        "plain_after": (0, 1),
+    },
 }

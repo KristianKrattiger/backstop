@@ -12,8 +12,8 @@ plain.
   current folder (`plain_names_folder_rate`); copy/move name the folder beside the file; "here" wording is allowed.
 - fixable_prereq turn: the target is in another folder, reached by single-level `cd` calls (prereq_calls = their
   number). It either acts on an existing file there (skipping the cds makes that call error), or creates something
-  there (skipping the cds puts it in the wrong place: no error, wrong state). The text names the folder, and when
-  the chain climbs with '..', every folder below the climb, so the path can be inferred. Or, only for an existing
+  there (skipping the cds puts it in the wrong place: no error, wrong state; `prereq_silent`). The text names the
+  folder, and when the chain climbs with '..', every folder below the climb, so the path can be inferred. Or, only for an existing
   file under the current directory, it says the file is somewhere below (`unnamed_folder_rate`), and `find` from
   the current directory shows the path. With a named folder, the user may say outright to go there first
   (`explicit_nav_rate`). "Here" wording is used only where it is true (the target is under the current directory).
@@ -347,7 +347,8 @@ def _existing_targets(tree):
 
 
 def _prereq_turn(tree, rng, params, ti):
-    """A prerequisite turn, or None if no target exists. Returns (text, calls, number of cd calls)."""
+    """A prerequisite turn, or None if no target exists. Returns (text, calls, number of cd calls, silent): silent is
+    True when the turn creates something (skipping the cds creates it in the wrong folder, with no error)."""
     existing = _existing_targets(tree)
     new_dirs = [p for p in tree.folders() if p and p != tree.cwd]
     pick = _wchoice(rng, dict(zip(("existing", "new"), params["existing_vs_new"])), {"existing", "new"})
@@ -382,7 +383,8 @@ def _prereq_turn(tree, rng, params, ti):
     if explicit:
         text = rng.choice(NAV).format(D=D) + " " + text
     tree.cwd = path
-    return _with_opener(rng, params, text, ti), [_call("cd", folder=x) for x in chain] + calls, len(chain)
+    return (_with_opener(rng, params, text, ti), [_call("cd", folder=x) for x in chain] + calls, len(chain),
+            pick == "new")
 
 
 class Navigation:
@@ -397,8 +399,8 @@ class Navigation:
             turn = _prereq_turn(tree, rng, params, ti) if rng.random() < params["prereq_turn_rate"] else None
             patch = cfg if ti == 0 else {}
             if turn is not None:
-                text, calls, n_pre = turn
-                specs.append(TurnSpec(patch, text, calls, "fixable_prereq", n_pre))
+                text, calls, n_pre, silent = turn
+                specs.append(TurnSpec(patch, text, calls, "fixable_prereq", n_pre, silent))
             else:
                 text, calls = _plain_turn(tree, rng, params, ti)
                 specs.append(TurnSpec(patch, text, calls, "plain", 0))

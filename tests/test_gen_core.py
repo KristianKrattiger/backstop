@@ -91,7 +91,7 @@ def test_family_none_is_deterministic_and_registered():
 def test_task_shape():
     t = generate_task(101, "navigation")
     for k in ("id", "involved_classes", "initial_config", "question", "ground_truth", "set", "family",
-              "turn_kinds", "prereq_calls", "gen_seed", "content_hash"):
+              "turn_kinds", "prereq_calls", "prereq_silent", "naive_calls", "gen_seed", "content_hash"):
         assert k in t
     assert t["id"] == "gen_101" and t["gen_seed"] == 101 and t["set"] == "gen" and t["family"] == "navigation"
     assert t["involved_classes"] == ["GorillaFileSystem"]
@@ -147,6 +147,8 @@ def test_validate_accepts_stop_correct_turn_with_empty_ground_truth():
     t["ground_truth"].append([])
     t["turn_kinds"].append("stop_correct")
     t["prereq_calls"].append(0)
+    t["prereq_silent"].append(False)
+    t["naive_calls"].append(None)
     assert validate(t) == (True, "")
 
 
@@ -170,7 +172,7 @@ def _synthetic(npre):
             "question": [[{"role": "user", "content": "Show me 'f.txt' in 'b' inside 'a'."}]],
             "ground_truth": [["cd(folder='a')", "cd(folder='b')", "cat(file_name='f.txt')"]],
             "set": "gen", "family": "navigation", "turn_kinds": ["fixable_prereq"], "prereq_calls": [npre],
-            "gen_seed": 0}
+            "prereq_silent": [False], "gen_seed": 0}
 
 
 def test_validate_skips_exactly_the_prereq_calls():
@@ -225,9 +227,11 @@ def test_prereq_turn_needs_prior_call():
                     env.call_string(s)
                 full = _env_at(t, ti + 1)
                 assert not states_equal(env, full)[0], (t["id"], ti, gt)
+                assert t["prereq_silent"][ti] is True
                 silent += 1
             else:
                 assert r.is_error, (t["id"], ti, gt, r.text)
+                assert t["prereq_silent"][ti] is False
                 seen += 1
     assert seen >= 50 and silent >= 5
 

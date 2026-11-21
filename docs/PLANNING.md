@@ -36,6 +36,9 @@ Note: spec section 4 lists three owner decisions (approach C, models, outcomes).
 | 2026-11-21 | Verdict precedence: "Gain not clean" beats "Kill rule" when both apply | designer's call |
 | 2026-11-21 | Confirmatory GPU budget ceiling 45 h; if the power analysis needs more, it goes back to the owner before registration | designer's call |
 | 2026-11-21 | External benchmark: lead ToolSandbox, fallback tau2-bench, with a smoke gate at the start of Task 12 and the external check dropped (and reported) if both fail. Reasons and sources in `docs/external_recon.md` | designer's call, not yet confirmed by the owner |
+| 2026-11-21 | Generator, conversion family: MathAPI dropped. Its conversion tools (`si_unit_conversion`, `imperial_si_conversion`) do not name their units in the schema, and the app is stateless, so a skipped conversion shows only in the reply, which the generator's state-based prerequisite check cannot see. Conversion runs on VehicleControlAPI and TravelAPI; MathAPI still appears in the stop-correct family | designer's call |
+| 2026-11-21 | Generator: per-turn `prereq_silent` flag (skipping the prerequisite gives a wrong end state but no error), checked by `validate` against what skipping actually does. Read-write prerequisite turns are all silent (skipping the read writes the wrong text, never an error); navigation creates and conversion liters/currency turns can be silent. Analyses of error-triggered recovery can exclude silent turns | controller ruling (Task 6) |
+| 2026-11-21 | Generator: for prerequisites that supply a value (an ID, a converted unit, read text), the family writes `naive_calls` (the action with the user's own words in place of the value) and `validate` skips the prerequisite, runs those, and also checks that a value the action uses appears only in the prerequisite's output | designer's call |
 
 ## What recon found (2026-11-21, nothing run, sources in `docs/external_recon.md`)
 

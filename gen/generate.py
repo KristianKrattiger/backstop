@@ -41,21 +41,26 @@ def generate_task(seed: int, family: str | None = None):
     except Exception:
         DROPPED[name] += 1
         return None
-    cfg = {}
+    cfg = {}  # an app takes part iff some patch names it (a stateless app such as MathAPI is named with {})
     for sp in specs:
         _merge(cfg, sp.initial_config_patch)
     task = {
         "id": f"gen_{seed}",
-        "involved_classes": list(fam.apps),
+        "involved_classes": [a for a in fam.apps if a in cfg],
         "initial_config": cfg,
-        "question": [[{"role": "user", "content": sp.user_text}] for sp in specs],
+        "question": [[{"role": "user", "content": sp.user_text}] if sp.user_text else [] for sp in specs],
         "ground_truth": [list(sp.gt_calls) for sp in specs],
         "set": "gen",
         "family": name,
         "turn_kinds": [sp.kind for sp in specs],
         "prereq_calls": [sp.prereq_calls for sp in specs],
+        "prereq_silent": [bool(sp.prereq_silent) for sp in specs],
+        "naive_calls": [list(sp.naive_calls) if sp.naive_calls is not None else None for sp in specs],
         "gen_seed": seed,
     }
+    released = {str(i): list(sp.released) for i, sp in enumerate(specs) if sp.released}
+    if released:
+        task["missed_function"] = released
     task["content_hash"] = content_hash(task)
     ok, _ = validate(task)
     if not ok:
