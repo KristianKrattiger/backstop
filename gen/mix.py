@@ -45,6 +45,7 @@ PARAMS = {
         "turns": (2, 5),
         "vehicle_ready_rate": 0.15,       # doors all locked and brake fully pressed at the start
         "door_locked_rate": 0.4,          # otherwise, per door
+        "force_unlocked_rate": 0.5,       # not ready but every door drew locked: unlock one door
         "brake_pressed_rate": 0.2,
         "initial_logged_in_rate": 0.1,
         "fuel_start": (5, 30),
@@ -67,6 +68,7 @@ PARAMS = {
         "people": (3, 6),                 # workspace users besides the user
         "cards": (2, 3),
         "bookings": (1, 3),
+        "card_book_rate": 0.5,            # a card action books a flight (else asks the balance)
     },
     "read_write": {
         # --- turn kinds and wording (PLACEHOLDER) ---
@@ -94,6 +96,7 @@ PARAMS = {
         "travel_plain_weights": {"codes": 2, "known_cities": 4, "budget_usd": 2, "fx": 1, "airport_lookup": 2},
         "date_words_rate": 0.5,           # a date written in words ("November 5, 2024") rather than YYYY-MM-DD
         "book_rate": 0.4,                 # a flight request books rather than prices
+        "fahrenheit_rate": 0.5,           # plain temperature request: in Fahrenheit (else Celsius)
         # --- starting state and task length (PLACEHOLDER) ---
         "turns": (2, 5),
         "fuel_start": (5, 30),
@@ -108,9 +111,13 @@ PARAMS = {
         "vehicle_action_weights": {"headlights": 1, "climate": 1, "fuel": 1, "parking": 1, "tires": 1, "nav": 1},
         "plain_names_folder_rate": 0.5,   # plain file turn: names the current folder, in the prerequisite's words
         "plain_lock_rate": 0.4,           # plain vehicle turn with unlocked doors: also lock them
+        "plain_engine_rate": 0.5,         # plain vehicle turn: also start the engine (if ready) / cruise (if running)
+        "cruise_rate": 0.5,               # vehicle prerequisite turn: cruise control rather than a plain start
         # --- starting state and task length (PLACEHOLDER) ---
         "turns": (2, 5),
         "vehicle_ready_rate": 0.15,
+        "door_locked_rate": 0.4,
+        "fuel_start": (5, 30),
         "folders": (2, 4),
         "root_files": (1, 2),
         "files_per_folder": (2, 3),
@@ -125,5 +132,6 @@ PARAMS = {
         # --- task length (PLACEHOLDER): plain turns around the stop-correct turn and its follow-up ---
         "plain_before": (0, 2),
         "plain_after": (0, 1),
+        "plain_op_split": 0.5,            # each app has two plain requests; chance of the first
     },
 }

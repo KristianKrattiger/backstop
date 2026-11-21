@@ -142,8 +142,7 @@ class _Vehicle:
                                                      call("fillFuelTank", fuelAmount=g)], 1, silent, \
                 [call("fillFuelTank", fuelAmount=liters)]
         a, b = rng.choice(cand)
-        if rng.random() < 0.5:
-            a, b = b, a
+        a, b = rng.sample((a, b), 2)
         look = [c for c in (a, b) if c not in self.known_zips]
         self.known_zips |= {a, b}
         return say(rng, P["distance"], a=a, b=b), \
@@ -171,7 +170,7 @@ class _Vehicle:
             self.fuel += g
             return say(rng, P["gallons"], g=g), [call("fillFuelTank", fuelAmount=g)]
         if op == "temp":
-            if rng.random() < 0.5:
+            if rng.random() < params["fahrenheit_rate"]:
                 t = rng.randint(62, 80)
                 return say(rng, P["temp"], t=t, u="Fahrenheit"), [call("adjustClimateControl", temperature=t,
                                                                        unit="fahrenheit")]

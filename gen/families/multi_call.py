@@ -175,10 +175,10 @@ class _Files:
 class _Car:
     def __init__(self, rng, params):
         ready = rng.random() < params["vehicle_ready_rate"]
-        self.doors = {d: ("locked" if ready or rng.random() < 0.4 else "unlocked") for d in DOORS}
+        self.doors = {d: ("locked" if ready or rng.random() < params["door_locked_rate"] else "unlocked") for d in DOORS}
         self.brake_full = ready
         self.engine = False
-        self.fuel = float(rng.randint(5, 30))
+        self.fuel = float(rng.randint(*params["fuel_start"]))
         self.parking = rng.choice(["engaged", "released"])
 
     def config(self):
@@ -245,7 +245,7 @@ class _Car:
 
     def prereq(self, rng, params, k):
         """Engine start or cruise while not ready / engine off, plus k-1 other actions."""
-        wants_cruise = rng.random() < 0.5 or self.ready()
+        wants_cruise = rng.random() < params["cruise_rate"] or self.ready()
         chain = self.chain()
         if wants_cruise:
             s, kk = rng.choice(range(30, 85, 5)), rng.randint(2, 10) * 10
@@ -265,10 +265,10 @@ class _Car:
             clauses.append(say(rng, VEH_PHRASE["lock"]))
             calls.append(call("lockDoors", unlock=False, door=self.unlocked()))
             self.doors = {d: "locked" for d in DOORS}
-        if not self.engine and self.ready() and rng.random() < 0.5:
+        if not self.engine and self.ready() and rng.random() < params["plain_engine_rate"]:
             clauses.append(say(rng, VEH_PHRASE["start"]))
             calls += self.chain()
-        elif self.engine and rng.random() < 0.5:
+        elif self.engine and rng.random() < params["plain_engine_rate"]:
             s, kk = rng.choice(range(30, 85, 5)), rng.randint(2, 10) * 10
             clauses.append(say(rng, VEH_PHRASE["cruise"], s=s, k=kk))
             calls.append(call("setCruiseControl", speed=s, activate=True, distanceToNextVehicle=kk))

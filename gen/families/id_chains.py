@@ -258,6 +258,7 @@ class _Travel:
     app = TRV
 
     def __init__(self, rng, params):
+        self.params = params
         self.token = str(rng.randint(100000, 999999))
         self.first, self.last = rng.choice(HOLDERS).split()
         self.seed = rng.randint(1, 10 ** 6)
@@ -328,7 +329,7 @@ class _Travel:
         return say(rng, P["v_support"], ref=ref, m=m), "contact_customer_support", {}, {"message": m}
 
     def _card_op(self, rng, c, cref):
-        if rng.random() < 0.5:
+        if rng.random() >= self.params["card_book_rate"]:
             return say(rng, P["v_balance"], cref=cref), call("get_credit_card_balance", access_token=self.token,
                                                              card_id=c), "get_credit_card_balance", None
         f, t = rng.choice(ROUTES)

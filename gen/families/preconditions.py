@@ -93,7 +93,8 @@ class _State:
         ready = rng.random() < params["vehicle_ready_rate"]
         self.doors = {d: ("locked" if ready or rng.random() < params["door_locked_rate"] else "unlocked")
                       for d in DOORS}
-        if not ready and all(v == "locked" for v in self.doors.values()) and rng.random() < 0.5:
+        all_locked = all(v == "locked" for v in self.doors.values())
+        if not ready and all_locked and rng.random() < params["force_unlocked_rate"]:
             self.doors[rng.choice(DOORS)] = "unlocked"
         self.brake_full = ready or rng.random() < params["brake_pressed_rate"]
         self.engine = False

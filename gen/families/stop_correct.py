@@ -108,6 +108,7 @@ class _App:
         self.files = list(self.start_files)  # files present now (rm removes one)
         self.token = str(rng.randint(100000, 999999))
         self.handles = rng.sample(HANDLES, 3)
+        self.split = params["plain_op_split"]  # chance of the first of an app's two plain requests
 
     def config(self):
         a = self.app
@@ -140,35 +141,35 @@ class _App:
         a = self.app
         if a == FS:
             f = rng.choice(self.files)
-            op = rng.choice(["cat", "wc"])
+            op = "cat" if rng.random() < self.split else "wc"
             return say(rng, PLAIN[op], f=f), [call("cat", file_name=f) if op == "cat" else call("wc", file_name=f,
                                                                                               mode="l")]
         if a == VEH:
-            if rng.random() < 0.5:
+            if rng.random() < self.split:
                 return say(rng, PLAIN["status"]), [call("displayCarStatus", option="fuel")]
             return say(rng, PLAIN["tires"]), [call("check_tire_pressure")]
         if a == TRD:
-            if rng.random() < 0.5:
+            if rng.random() < self.split:
                 s = rng.choice(["AAPL", "GOOG", "TSLA", "MSFT"])
                 return say(rng, PLAIN["stock"], s=s), [call("get_stock_info", symbol=s)]
             return say(rng, PLAIN["account"]), [call("get_account_info")]
         if a == TIX:
             return say(rng, PLAIN["tickets"]), [call("get_user_tickets")]
         if a == MSG:
-            if rng.random() < 0.5:
+            if rng.random() < self.split:
                 return say(rng, PLAIN["users"]), [call("list_users")]
             return say(rng, PLAIN["stats"]), [call("get_message_stats")]
         if a == TW:
             h = rng.choice(self.handles)
             return say(rng, PLAIN["tw_stats"], h=h), [call("get_user_stats", username=h)]
         if a == TRV:
-            if rng.random() < 0.5:
+            if rng.random() < self.split:
                 return say(rng, PLAIN["fiscal"]), [call("get_budget_fiscal_year")]
             d = f"2024-{rng.randint(10, 12):02d}-{rng.randint(10, 28):02d}"
             return say(rng, PLAIN["cost"], d=d), [call("get_flight_cost", travel_from="SFO", travel_to="LAX",
                                                        travel_date=d, travel_class="economy")]
         x, y = rng.randint(2, 99), rng.randint(2, 99)
-        if rng.random() < 0.5:
+        if rng.random() < self.split:
             return say(rng, PLAIN["add"], a=x, b=y), [call("add", a=x, b=y)]
         return say(rng, PLAIN["mul"], a=x, b=y), [call("multiply", a=x, b=y)]
 
