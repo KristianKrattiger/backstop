@@ -9,7 +9,9 @@ Mechanisms, tried in order (the error class decides which one runs; one that fin
   1. Error-pattern classes, as compiled regexes: unknown function, invalid argument, auth/login, precondition,
      not found (path-like or other). Invalid argument and unmatched errors never hint (the fix is the same call with
      other arguments, or unknown).
-  2. Auth: the login/authenticate function of the failed call's app (one name).
+  2. Auth: the login/authenticate function of the failed call's app (one name). Login names are recognised on split
+     words (signIn, sign_in, logOn, login_user, authenticate). Without app grouping: the only login function, or the
+     one closest to the failed call by shared tokens; None on a tie.
   3. Precondition-to-function matching: the stated precondition ("doors must be locked", the clause before
      "before"/"when") is tokenized (camelCase and snake_case split, light stemming) and every schema is scored by
      token overlap with its name (weight NAME_WEIGHT) and its own description (weight DESC_WEIGHT); scores at or above
@@ -50,7 +52,9 @@ RE_UNKNOWN_FUNCTION = re.compile(
 RE_INVALID_ARGUMENT = re.compile(
     r"unexpected keyword argument|missing \d+ required|required positional argument|invalid (value|option|argument|type)"
     r"|not supported between|must be one of|convert|unsupported operand|positive value|must be (a |an )?(number|integer"
-    r"|string|list|float)|elements in the list", re.I)
+    r"|string|list|float)|elements in the list"
+    r"|must be (between|positive|negative|non-negative|at least|at most|greater|less|more than|fewer|a valid|valid"
+    r"|one of|within|in the range)|out of range", re.I)
 RE_AUTH = re.compile(
     r"not authenticated|authenticat\w* (required|failed|first)|please (log ?in|authenticate|sign ?in)"
     r"|not logged in|no user is (currently )?logged in|unauthori[sz]ed|not authori[sz]ed", re.I)
@@ -67,6 +71,8 @@ GETTER_TOKENS = frozenset({"get", "list", "find", "search", "retriev", "lookup",
 GENERIC_PARAM_TOKENS = frozenset({"id", "name", "valu", "typ", "number", "string", "list", "given", "specifi"})
 MIN_PROVIDER_OVERLAP = 1
 AUTH_NAME_TOKENS = frozenset({"login", "authenticat", "auth", "signin", "logon"})
+AUTH_NAME_PAIRS = frozenset({("sign", "in"), ("log", "in"), ("log", "on")})
+SIGN_OUT_PAIRS = frozenset({("sign", "out"), ("log", "out"), ("log", "off")})
 NOT_AUTH_NAME_TOKENS = frozenset({"status", "get"})
 RE_SIGN_OUT = re.compile(r"log_?out|sign_?out", re.I)
 # (pattern over a schema's own description, rank): navigation first, then listing, then search
@@ -243,10 +249,15 @@ def _stem(w):
     return w
 
 
+def _words(text):
+    """Lower-case words in order, camelCase and snake_case split; no stemming, no stopwords."""
+    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", str(text))
+    return re.findall(r"[a-z]+", spaced.lower().replace("_", " "))
+
+
 def _tokens(text):
     """Lower-case stemmed word tokens, camelCase and snake_case split, stopwords dropped."""
-    spaced = re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", text)
-    return {_stem(w) for w in re.findall(r"[a-z]{2,}", spaced.lower().replace("_", " ")) if w not in STOPWORDS}
+    return {_stem(w) for w in _words(text) if len(w) >= 2 and w not in STOPWORDS}
 
 
 def _same_app(failed, docs):
@@ -269,11 +280,29 @@ def _unknown_function(target, failed, docs):
 
 
 def _auth(failed, docs):
-    app = _same_app(failed, docs)
-    cands = sorted(n for n in app
-                   if _tokens(n) & AUTH_NAME_TOKENS and not _tokens(n) & NOT_AUTH_NAME_TOKENS
-                   and not RE_SIGN_OUT.search(n))
-    return _hint(cands[:1], failed, "auth")
+    """The login function of the failed call's app. Without app grouping (no shared description opening), the only
+    login function, or the one sharing most name/description tokens with the failed call; None on a tie."""
+    cands = sorted(n for n in docs if _is_login(n))
+    if docs.get(failed, ("", ""))[1]:
+        app = _same_app(failed, docs)
+        return _hint([n for n in cands if n in app][:1], failed, "auth")
+    if len(cands) <= 1:
+        return _hint(cands, failed, "auth")
+    mine = _tokens(failed) | _tokens(docs.get(failed, ("", ""))[0])
+    scored = sorted((-len(mine & (_tokens(n) | _tokens(docs[n][0]))), n) for n in cands)
+    if scored[0][0] == 0 or (len(scored) > 1 and scored[1][0] == scored[0][0]):
+        return None
+    return _hint([scored[0][1]], failed, "auth")
+
+
+def _is_login(name):
+    """A login/authenticate function name: a login token, or the word pair sign+in, log+in or log+on (camelCase or
+    snake_case split), and not a status, getter or log-out/sign-out function."""
+    words = _words(name)
+    pairs = set(zip(words, words[1:]))
+    if set(words) & NOT_AUTH_NAME_TOKENS or pairs & SIGN_OUT_PAIRS or RE_SIGN_OUT.search(name):
+        return False
+    return bool({_stem(w) for w in words} & AUTH_NAME_TOKENS or pairs & AUTH_NAME_PAIRS)
 
 
 def _precondition(text, failed, docs):

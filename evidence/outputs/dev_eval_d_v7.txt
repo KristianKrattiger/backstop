@@ -1,0 +1,140 @@
+D (diag/diagnose.py) on backstop dev run files -- dev data, in-sample, exploratory
+Sources (read-only): stage1 N2 (study/runs/*_N2.jsonl), stage2 F2 (stage2/runs/*_F2_s*.jsonl), probe H (probe/runs/*_H.jsonl)
+Unit: first error refusal of a turn. CAVEAT: the conversation passed to diagnose is reconstructed from run
+files (user messages + calls/results; no assistant text between calls, no refusal feedback), so it is
+approximate; diagnose reads its user messages and current-request tool results.
+Cases before dedupe: 2029; after dedupe on (model, set, task, turn, calls-prefix incl. result texts): 1835
+Internal exceptions in D (counted, treated as no hint): 0
+
+Overall
+  all error refusals                           n= 1835  fired= 476  coverage=0.259  hits= 297  precision=0.624
+  skipped prerequisite (backstop definition)   n=  492  fired= 316  coverage=0.642  hits= 285  precision=0.902
+  first remaining GT name != failed call       n=  684  fired= 338  coverage=0.494  hits= 296  precision=0.876
+
+By model
+  llama3.1:8b                                  n= 1222  fired= 268  coverage=0.219  hits= 171  precision=0.638
+  qwen2.5:7b                                   n=  613  fired= 208  coverage=0.339  hits= 126  precision=0.606
+
+By source
+  probe H                                      n=   27  fired=   8  coverage=0.296  hits=   6  precision=0.750
+  stage1 N2                                    n= 1392  fired= 355  coverage=0.255  hits= 222  precision=0.625
+  stage2 F2                                    n=  416  fired= 113  coverage=0.272  hits=  69  precision=0.611
+
+By error class
+  auth                                         n=   58  fired=  46  coverage=0.793  hits=  27  precision=0.587
+  invalid_argument                             n=  420  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  not_found_other                              n=  426  fired=  97  coverage=0.228  hits=  70  precision=0.722
+  not_found_path                               n=  284  fired= 118  coverage=0.415  hits=  60  precision=0.508
+  other                                        n=  414  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  precondition                                 n=  228  fired= 215  coverage=0.943  hits= 140  precision=0.651
+  unknown_function                             n=    5  fired=   0  coverage=0.000  hits=   0  precision=  -  
+
+By model, skipped prerequisite (backstop definition)
+  llama3.1:8b                                  n=  307  fired= 181  coverage=0.590  hits= 164  precision=0.906
+  qwen2.5:7b                                   n=  185  fired= 135  coverage=0.730  hits= 121  precision=0.896
+
+By source, skipped prerequisite (backstop definition)
+  probe H                                      n=   13  fired=   6  coverage=0.462  hits=   5  precision=0.833
+  stage1 N2                                    n=  365  fired= 230  coverage=0.630  hits= 212  precision=0.922
+  stage2 F2                                    n=  114  fired=  80  coverage=0.702  hits=  68  precision=0.850
+
+By error class, skipped prerequisite (backstop definition)
+  auth                                         n=   26  fired=  26  coverage=1.000  hits=  25  precision=0.962
+  invalid_argument                             n=   95  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  not_found_other                              n=   79  fired=  71  coverage=0.899  hits=  70  precision=0.986
+  not_found_path                               n=   86  fired=  59  coverage=0.686  hits=  53  precision=0.898
+  other                                        n=   46  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  precondition                                 n=  160  fired= 160  coverage=1.000  hits= 137  precision=0.856
+
+By model, first remaining GT name != failed call
+  llama3.1:8b                                  n=  437  fired= 189  coverage=0.432  hits= 170  precision=0.899
+  qwen2.5:7b                                   n=  247  fired= 149  coverage=0.603  hits= 126  precision=0.846
+
+By source, first remaining GT name != failed call
+  probe H                                      n=   16  fired=   8  coverage=0.500  hits=   6  precision=0.750
+  stage1 N2                                    n=  494  fired= 246  coverage=0.498  hits= 221  precision=0.898
+  stage2 F2                                    n=  174  fired=  84  coverage=0.483  hits=  69  precision=0.821
+
+By error class, first remaining GT name != failed call
+  auth                                         n=   28  fired=  27  coverage=0.964  hits=  27  precision=1.000
+  invalid_argument                             n=  142  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  not_found_other                              n=  111  fired=  75  coverage=0.676  hits=  70  precision=0.933
+  not_found_path                               n=  130  fired=  66  coverage=0.508  hits=  59  precision=0.894
+  other                                        n=  101  fired=   0  coverage=0.000  hits=   0  precision=  -  
+  precondition                                 n=  170  fired= 170  coverage=1.000  hits= 140  precision=0.824
+  unknown_function                             n=    2  fired=   0  coverage=0.000  hits=   0  precision=  -  
+
+Most frequent fired hints (failed call -> hint names: hits/fired)
+  startEngine -> lockDoors: 99/142
+  estimate_distance -> get_zipcode_based_on_city: 70/97
+  startEngine -> pressBrakePedal: 39/64
+  mv -> cd, ls, find: 19/22
+  echo -> cd, ls, find: 11/21
+  cp -> cd, ls, find: 13/20
+  create_ticket -> ticket_login: 10/19
+  post_tweet -> authenticate_twitter: 13/18
+  cat -> cd, ls, find: 9/13
+  tail -> cd, ls, find: 2/12
+  sort -> cd, ls, find: 0/8
+  send_message -> message_login: 3/7
+  grep -> cd, ls, find: 5/6
+  diff -> cd, ls, find: 0/6
+  wc -> cd, ls, find: 0/4
+  setCruiseControl -> startEngine: 2/4
+  place_order -> fund_account, withdraw_funds: 0/3
+  cp -> ls, find: 0/2
+  rmdir -> cd, ls, find: 1/2
+  startEngine -> releaseBrakePedal: 0/2
+  tail -> ls, find: 0/1
+  withdraw_funds -> trading_login: 0/1
+  rm -> cd, ls, find: 0/1
+  view_messages_sent -> message_login: 1/1
+
+Most frequent unhelped cases, skipped prerequisite (backstop definition) (failed call -> first remaining GT name, class)
+  place_order -> get_stock_info [invalid_argument]: 38
+  startEngine -> pressBrakePedal [precondition]: 16
+  create_ticket -> ticket_login [invalid_argument]: 11
+  get_flight_cost -> list_all_airports [other]: 10
+  fillFuelTank -> displayCarStatus [invalid_argument]: 6
+  book_flight -> get_flight_cost [other]: 5
+  lockDoors -> liter_to_gallon [other]: 5
+  startEngine -> liter_to_gallon [precondition]: 5
+  grep -> cd [not_found_path]: 4
+  set_budget_limit -> compute_exchange_rate [invalid_argument]: 4
+  echo -> touch [not_found_path]: 4
+  cp -> cd [not_found_path]: 4
+  fillFuelTank -> liter_to_gallon [invalid_argument]: 4
+  cp -> mkdir [not_found_path]: 3
+  wc -> cd [not_found_path]: 3
+  fillFuelTank -> gallon_to_liter [invalid_argument]: 3
+  send_message -> get_zipcode_based_on_city [not_found_other]: 3
+  lockDoors -> fillFuelTank [invalid_argument]: 3
+  lockDoors -> displayCarStatus [other]: 3
+  book_flight -> set_budget_limit [invalid_argument]: 3
+
+Check: recomputed remaining names equal the probe H stored hint_names in 139/139 cases
+
+Tuning log (in-sample)
+v1-v4: UNREPRODUCIBLE LOG ENTRIES (code versions not preserved). Numbers are from the first version of this script:
+dedupe key (set, task, turn, calls-prefix without result texts; 1748 cases) and the old subset "first remaining GT
+name != failed call" (then called skipped-prerequisite). Format: overall cov/prec | that subset cov/prec.
+v1  classes + auth + precondition matching + locate (cd/ls/find) for path-like not found
+      0.289/0.468 | 0.472/0.772
+v2  locate skipped when the failed call is itself a locator, or a navigation function already succeeded in the
+    current request                                   0.268/0.496 | 0.458/0.779
+v3  locate only when the missing name appears in a user message (refusals excluded)
+      0.197/0.576 | 0.371/0.842
+    (variant also requiring the name absent from earlier tool results: 0.185/0.579 | 0.353/0.839; not kept)
+v4  provider for non-path not found whose subject is not a parameter name: getter matching the failed call's
+    parameter descriptions                            0.246/0.579 | 0.460/0.855
+v5  provider also skipped when the subject appears in a parameter description
+      old script: 0.240/0.593 | 0.460/0.855 (code preserved: commit 54ed978)
+From v5 on, reproducible: each version's full output is evidence/outputs/dev_eval_d_v<N>.txt (current script, 1835
+cases). Format: overall cov/prec | backstop-definition skipped prerequisite cov/prec | first-remaining cov/prec.
+v5  (commit 54ed978)                          0.260/0.623 | 0.642/0.902 | 0.494/0.876
+v6  value-range phrasings ("must be between/positive/at least/a valid/...", "out of range") are invalid argument,
+    not precondition                          0.259/0.624 | 0.642/0.902 | 0.494/0.876
+v7  auth recognises split login names (sign+in, log+in, log+on) and, without app grouping, picks the only or the
+    closest login function, None on a tie (final; identical to v6 on dev data, the change is for unseen schemas)
+                                              0.259/0.624 | 0.642/0.902 | 0.494/0.876
+v6 and v7 were review fixes for generality, not tuning for dev numbers.

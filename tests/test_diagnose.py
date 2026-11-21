@@ -11,7 +11,7 @@ import tasks
 from backstop_core.core import CallView
 from bfcl_env import Env, tool_schemas
 from diag import diagnose as diagnose_mod
-from diag.diagnose import MAX_NAMES, diagnose
+from diag.diagnose import MAX_NAMES, _diagnose, diagnose
 from diag.gate import Hint
 
 FS_SCHEMAS, _ = tool_schemas({"involved_classes": ["GorillaFileSystem"]})
@@ -55,7 +55,7 @@ def test_precondition_matches_schema_description():
 
 def test_diagnose_never_names_unseen_function():
     schemas = [s for s in FS_SCHEMAS if s["function"]["name"] != "cd"]
-    h = diagnose("No such file or directory: x", call("cat"), schemas, CONV)
+    h = _diagnose("No such file or directory: x", call("cat"), schemas, CONV)
     assert h is None or "cd" not in h.names
     check_contract(h, "cat", schemas)
 
@@ -66,7 +66,7 @@ def test_diagnose_handles_long_and_unicode_errors():
 
 
 def test_unknown_error_returns_none():
-    assert diagnose("Something odd happened", call("x"), FS_SCHEMAS, CONV) is None
+    assert _diagnose("Something odd happened", call("x"), FS_SCHEMAS, CONV) is None
 
 
 # ---- poisoned ground truth --------------------------------------------------------------------------------------
@@ -125,8 +125,15 @@ def test_no_hardcoded_bfcl_names():
 
 def test_never_raises_on_bad_inputs():
     assert diagnose(None, None, None, None) is None
-    assert diagnose("not found", call("cat"), [{"bad": 1}, "x", None], CONV) is None
-    assert diagnose("not found", call("cat"), [], CONV) is None
+    assert _diagnose("not found", call("cat"), [{"bad": 1}, "x", None], CONV) is None
+    assert _diagnose("not found", call("cat"), [], CONV) is None
+
+
+def test_diagnose_returns_none_when_internals_raise(monkeypatch):
+    def boom(*a, **k):
+        raise RuntimeError("x")
+    monkeypatch.setattr(diagnose_mod, "_diagnose", boom)
+    assert diagnose("No such file or directory: report.txt", call("cat"), FS_SCHEMAS, CONV) is None
 
 
 def test_never_returns_failed_call_alone_or_unknown_names():
@@ -157,23 +164,23 @@ def test_brake_precondition_prefers_press_over_release():
 
 def test_locate_needs_a_name_the_user_gave():
     conv = [{"role": "user", "content": "Summarize my notes."}]
-    assert diagnose("No such file or directory: report.txt", call("cat"), FS_SCHEMAS, conv) is None
+    assert _diagnose("No such file or directory: report.txt", call("cat"), FS_SCHEMAS, conv) is None
 
 
 def test_locate_ignores_the_gate_refusal_as_user_text():
     conv = [{"role": "user", "content": "Summarize my notes."},
             {"role": "user", "content": "The call cat returned an error: No such file or directory: report.txt"}]
-    assert diagnose("No such file or directory: report.txt", call("cat"), FS_SCHEMAS, conv) is None
+    assert _diagnose("No such file or directory: report.txt", call("cat"), FS_SCHEMAS, conv) is None
 
 
 def test_locate_skipped_after_navigation_in_this_request():
     conv = CONV + [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "cd", "arguments": {}}}]},
                    {"role": "tool", "content": '{"current_working_directory": "docs"}', "tool_name": "cd"}]
-    assert diagnose("No such file or directory: report.txt", call("cat"), FS_SCHEMAS, conv) is None
+    assert _diagnose("No such file or directory: report.txt", call("cat"), FS_SCHEMAS, conv) is None
 
 
 def test_locate_skipped_when_failed_call_is_a_locator():
-    assert diagnose("cd: 'report.txt': No such file or directory", call("cd"), FS_SCHEMAS, CONV) is None
+    assert _diagnose("cd: 'report.txt': No such file or directory", call("cd"), FS_SCHEMAS, CONV) is None
 
 
 TRAVEL_SCHEMAS, _ = tool_schemas({"involved_classes": ["TravelAPI"]})
@@ -185,20 +192,68 @@ def test_result_not_found_points_to_argument_provider():
 
 
 def test_not_found_argument_value_gets_no_provider():
-    assert diagnose('{"error": "Booking not found"}', call("retrieve_invoice"), TRAVEL_SCHEMAS, CONV) is None
+    assert _diagnose('{"error": "Booking not found"}', call("retrieve_invoice"), TRAVEL_SCHEMAS, CONV) is None
 
 
 def test_not_found_thing_described_by_a_parameter_gets_no_provider():
     trading, _ = tool_schemas({"involved_classes": ["TradingBot"]})
     e = '{"error": "Stock AAPL not found in watchlist."}'
-    assert diagnose(e, call("remove_stock_from_watchlist"), trading, CONV) is None
+    assert _diagnose(e, call("remove_stock_from_watchlist"), trading, CONV) is None
 
 
 def test_invalid_argument_returns_none():
     e = "Error during execution: VehicleControlAPI.startEngine() got an unexpected keyword argument 'mode'"
-    assert diagnose(e, call("startEngine"), CAR_SCHEMAS, CONV) is None
+    assert _diagnose(e, call("startEngine"), CAR_SCHEMAS, CONV) is None
 
 
 def test_is_deterministic():
     e = "No such file or directory: report.txt"
     assert diagnose(e, call("cat"), FS_SCHEMAS, CONV) == diagnose(e, call("cat"), list(reversed(FS_SCHEMAS)), CONV)
+
+
+# ---- review round 1: value-range phrasings, auth on unseen schemas ------------------------------------------------
+
+def fn(name, desc, props=None):
+    return {"type": "function", "function": {"name": name, "description": desc,
+                                             "parameters": {"type": "object", "properties": props or {}}}}
+
+
+def test_value_range_errors_are_invalid_argument_not_precondition():
+    for e, failed in (("Fan speed must be between 0 and 100.", "adjustClimateControl"),
+                      ("Transaction amount must be positive.", "fund_account"),
+                      ("Quantity must be at least 1.", "x"), ("Value must be greater than zero.", "x"),
+                      ("Date must be a valid ISO date.", "x"), ("Mode must be less than 3.", "x")):
+        for schemas in (CAR_SCHEMAS, MIXED_SCHEMAS, tool_schemas({"involved_classes": ["TradingBot"]})[0]):
+            assert _diagnose(e, call(failed), schemas, CONV) is None, e
+
+
+FOREIGN = [fn("signIn", "Sign in to the shop with email and password."),
+           fn("sign_in", "Sign in a customer account."),
+           fn("login_user", "Log a user in."),
+           fn("authenticate", "Authenticate the session."),
+           fn("logOut", "Sign out."),
+           fn("place_cart_order", "Order the items in the cart.")]
+
+
+def test_auth_matches_split_sign_in_and_log_in_names():
+    for login in ("signIn", "sign_in", "login_user", "authenticate", "logOn"):
+        schemas = [fn(login, "Start a session."), fn("logOut", "End the session."),
+                   fn("place_cart_order", "Order the items in the cart."), fn("get_login_status", "Status.")]
+        h = _diagnose("User not authenticated. Please log in first.", call("place_cart_order"), schemas, CONV)
+        assert h and h.names == (login,), login
+
+
+def test_auth_without_app_grouping_prefers_closest_login():
+    # no shared description prefix: fall back to the login whose name/description shares most tokens with the
+    # failed call, and stay silent when several tie
+    schemas = [fn("shop_sign_in", "Sign in to the shop."), fn("mail_login", "Log in to mail."),
+               fn("shop_checkout", "Check out the shop cart.")]
+    h = _diagnose("Not authenticated", call("shop_checkout"), schemas, CONV)
+    assert h and h.names == ("shop_sign_in",)
+    h = _diagnose("Not authenticated", call("place_cart_order"), FOREIGN, CONV)
+    assert h is None
+
+
+def test_auth_stays_within_bfcl_app():
+    h = _diagnose("No user is currently logged in.", call("send_message"), MIXED_SCHEMAS, CONV)
+    assert h and h.names == ("message_login",)

@@ -5,22 +5,34 @@ Reads (never writes) backstop stage 1 N2, stage 2 F2 and probe H run files. At t
   - failed call: the last unresolved error call before the refusal step (backstop_core.core.unresolved_error);
   - schemas: tool_schemas(task) minus the functions still withheld at that turn (missed_function), as the loop does;
   - conversation: system prompt, the task's user messages up to that turn, and the earlier calls and results as
-    assistant/tool messages. Run files do not store the full message list (no assistant text between calls, no
-    refusal feedback), so this conversation is an approximation. diagnose does not read it today.
+    assistant/tool messages, plus each earlier turn's final text.
+CAVEAT (the one that matters): run files do not store the full message list (no assistant text between calls, no
+refusal feedback, no format-repair turns), so the conversation is reconstructed approximately. diagnose DOES read it:
+user messages (locate fires only for a name the user gave) and tool results of the current request (locate is
+skipped once a navigation function succeeded). Both are rebuilt from stored user messages and stored calls, but any
+difference from the live loop's messages would change D's behaviour there.
 Ground truth (used here only, never passed to diagnose): remaining_names(gt_turn, calls before the refusal).
 
   coverage  = share of error refusals where D fires
   precision = share of fired hints naming at least one remaining ground-truth name
-  skipped-prerequisite subset: remaining names non-empty and the first remaining name differs from the failed call
+Two subsets:
+  skipped prerequisite (backstop definition): backstop's evidence/scripts/why_gate.py error_class (copied below):
+      the turn's error call is in this turn's ground truth and a ground-truth name before it was never made;
+  first remaining GT name != failed call: remaining names non-empty and the first one differs from the failed call.
 
-Identical (set, task, turn, calls-prefix) cases across files are deduplicated; n is reported before and after.
+Cases are deduplicated on (model, set, task, turn, calls-prefix with each call's name, args, error flag and result
+text): the same model reaching the same calls and the same error texts is one case; error-text variants (the same
+calls but different results, e.g. from different earlier-turn state) stay separate. n is reported before and after.
+D is called through `_diagnose` so internal exceptions are counted (and treated as no hint, as `diagnose` does).
 
   python scripts/dev_eval_d.py [out_path]
+Further tuning versions write evidence/outputs/dev_eval_d_v<N>.txt; the final one also writes dev_eval_d.txt.
 """
 import collections
 import glob
 import json
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -31,7 +43,7 @@ for p in (os.path.join(ROOT, "scripts"), os.path.join(ROOT, "adapters", "bfcl"),
 import tasks  # noqa: E402
 from backstop_core.core import CallView, unresolved_error  # noqa: E402
 from bfcl_env import tool_schemas  # noqa: E402
-from diag.diagnose import diagnose, error_class  # noqa: E402
+from diag.diagnose import _diagnose, error_class  # noqa: E402
 from loop import SYSTEM  # noqa: E402
 from loop_p import remaining_names  # noqa: E402
 
@@ -39,10 +51,17 @@ BACKSTOP = os.environ.get("BACKSTOP_SRC", "C:/Users/krist/Projects/backstop")
 SOURCES = (("stage1 N2", "study/runs/*_N2.jsonl"), ("stage2 F2", "stage2/runs/*_F2_s*.jsonl"),
            ("probe H", "probe/runs/*_H.jsonl"))
 REFUSAL_PREFIX = "The call "
+SKIPPED_BACKSTOP = "skipped a prerequisite call (ground truth calls it earlier)"
+GT_NAME = re.compile(r"^\s*(\w+)\s*\(")
+BS, FR = "skipped prerequisite (backstop definition)", "first remaining GT name != failed call"
 OUT = os.path.join(ROOT, "evidence", "outputs", "dev_eval_d.txt")
 
-# In-sample tuning, in order (2026-11-21). Numbers: overall coverage/precision | skipped-prerequisite coverage/precision.
-TUNING_LOG = """v1  classes + auth + precondition matching + locate (cd/ls/find) for path-like not found
+# In-sample tuning, in order (2026-11-21).
+TUNING_LOG = """\
+v1-v4: UNREPRODUCIBLE LOG ENTRIES (code versions not preserved). Numbers are from the first version of this script:
+dedupe key (set, task, turn, calls-prefix without result texts; 1748 cases) and the old subset "first remaining GT
+name != failed call" (then called skipped-prerequisite). Format: overall cov/prec | that subset cov/prec.
+v1  classes + auth + precondition matching + locate (cd/ls/find) for path-like not found
       0.289/0.468 | 0.472/0.772
 v2  locate skipped when the failed call is itself a locator, or a navigation function already succeeded in the
     current request                                   0.268/0.496 | 0.458/0.779
@@ -51,10 +70,50 @@ v3  locate only when the missing name appears in a user message (refusals exclud
     (variant also requiring the name absent from earlier tool results: 0.185/0.579 | 0.353/0.839; not kept)
 v4  provider for non-path not found whose subject is not a parameter name: getter matching the failed call's
     parameter descriptions                            0.246/0.579 | 0.460/0.855
-v5  provider also skipped when the subject appears in a parameter description (final)
-      0.240/0.593 | 0.460/0.855
-Stopped at v5: skipped-prerequisite precision did not improve from v4 to v5 (v5 kept: it raised overall precision
-and changed nothing on the subset)."""
+v5  provider also skipped when the subject appears in a parameter description
+      old script: 0.240/0.593 | 0.460/0.855 (code preserved: commit 54ed978)
+From v5 on, reproducible: each version's full output is evidence/outputs/dev_eval_d_v<N>.txt (current script, 1835
+cases). Format: overall cov/prec | backstop-definition skipped prerequisite cov/prec | first-remaining cov/prec.
+v5  (commit 54ed978)                          0.260/0.623 | 0.642/0.902 | 0.494/0.876
+v6  value-range phrasings ("must be between/positive/at least/a valid/...", "out of range") are invalid argument,
+    not precondition                          0.259/0.624 | 0.642/0.902 | 0.494/0.876
+v7  auth recognises split login names (sign+in, log+in, log+on) and, without app grouping, picks the only or the
+    closest login function, None on a tie (final; identical to v6 on dev data, the change is for unseen schemas)
+                                              0.259/0.624 | 0.642/0.902 | 0.494/0.876
+v6 and v7 were review fixes for generality, not tuning for dev numbers."""
+
+
+# ---- copied verbatim from backstop evidence/scripts/why_gate.py ----------------------------------------------------
+# source: C:/Users/krist/Projects/backstop/evidence/scripts/why_gate.py, commit b7de6a6 (HEAD at copy time, 2026-11-21),
+# sha256 (CRLF->LF) 75a7a89448f38b2de9625a2414871bc3ecdbb7255267ba4cdc19270e2ff2be4b. Functions gt_names, error_call,
+# error_class (plus the GT_NAME regex above); unchanged except the rename error_class -> backstop_error_class.
+
+def gt_names(task, turn):
+    gt = task["ground_truth"][turn] if turn < len(task["ground_truth"]) else []
+    return [m.group(1) for m in (GT_NAME.match(c) for c in gt) if m]
+
+
+def error_call(t):
+    s0 = t["stops"][0]["step"]
+    errs = [c for c in t["calls"] if c["executed"] and c["is_error"] and c["step"] < s0]
+    return errs[-1] if errs else None
+
+
+def backstop_error_class(t, task):
+    """how the turn's unresolved error relates to the ground truth of the turn (name level only)"""
+    e = error_call(t)
+    if e is None:
+        return "no error call"
+    names = gt_names(task, t["turn"])
+    if e["name"] not in names:
+        return "called a function not in this turn's ground truth"
+    before = names[:names.index(e["name"])]
+    made = {c["name"] for c in t["calls"] if c["executed"] and c["step"] <= e["step"]}
+    if any(n not in made for n in before):
+        return "skipped a prerequisite call (ground truth calls it earlier)"
+    return "right function, failed anyway (args or state)"
+
+# ---- end of copy ---------------------------------------------------------------------------------------------------
 
 
 def load_tasks():
@@ -105,20 +164,26 @@ def cases(task_by_key):
                         if err is None:
                             continue
                         remaining = remaining_names(task["ground_truth"][t["turn"]], before)
-                        key = (r["set"], r["id"], t["turn"],
-                               json.dumps([(c["name"], c["args"], c["is_error"]) for c in before], sort_keys=True))
+                        key = (r["model"], r["set"], r["id"], t["turn"],
+                               json.dumps([(c["name"], c["args"], c["is_error"], c["text"]) for c in before],
+                                          sort_keys=True))
                         yield {"key": key, "source": source, "model": r["model"], "task": task, "turn": t["turn"],
                                "turns": r["turns"], "before": before, "err": err, "remaining": remaining,
-                               "stored_hint": stop.get("hint_names")}
+                               "stored_hint": stop.get("hint_names"),
+                               "skipped_backstop": backstop_error_class(t, task) == SKIPPED_BACKSTOP}
 
 
 def evaluate(case):
     task, ti, err = case["task"], case["turn"], case["err"]
-    h = diagnose(error_text=err.text[:300], failed_call=err, schemas=visible_schemas(task, ti),
-                 conversation=conversation(task, case["turns"], ti, case["before"]))
+    try:
+        h, crashed = _diagnose(error_text=err.text[:300], failed_call=err, schemas=visible_schemas(task, ti),
+                               conversation=conversation(task, case["turns"], ti, case["before"])), False
+    except Exception:
+        h, crashed = None, True
     rem = case["remaining"]
     return {**case, "hint": h, "fired": h is not None, "hit": h is not None and bool(set(h.names) & set(rem)),
-            "skipped": bool(rem) and rem[0] != err.name, "cls": error_class(err.text[:300])}
+            "first_rem": bool(rem) and rem[0] != err.name, "cls": error_class(err.text[:300]),
+            "crashed": crashed}
 
 
 def row(label, rs):
@@ -127,7 +192,7 @@ def row(label, rs):
     hits = sum(r["hit"] for r in fired)
     cov = f"{len(fired) / n:.3f}" if n else "  -  "
     prec = f"{hits / len(fired):.3f}" if fired else "  -  "
-    return f"  {label:<34} n={n:>5}  fired={len(fired):>4}  coverage={cov}  hits={hits:>4}  precision={prec}"
+    return f"  {label:<44} n={n:>5}  fired={len(fired):>4}  coverage={cov}  hits={hits:>4}  precision={prec}"
 
 
 def block(title, rs, key):
@@ -146,23 +211,27 @@ def report(all_rs):
         if r["key"] not in seen:
             seen.add(r["key"])
             rs.append(r)
-    skipped = [r for r in rs if r["skipped"]]
+    bs = [r for r in rs if r["skipped_backstop"]]
+    fr = [r for r in rs if r["first_rem"]]
     out = ["D (diag/diagnose.py) on backstop dev run files -- dev data, in-sample, exploratory",
            "Sources (read-only): " + ", ".join(f"{s} ({p})" for s, p in SOURCES),
-           "Unit: first error refusal of a turn. Conversation passed to diagnose is reconstructed from run files",
-           "(user messages + calls/results; no assistant text or refusal feedback), so it is approximate.",
-           f"Cases before dedupe: {len(all_rs)}; after dedupe on (set, task, turn, calls-prefix): {len(rs)}",
+           "Unit: first error refusal of a turn. CAVEAT: the conversation passed to diagnose is reconstructed from run",
+           "files (user messages + calls/results; no assistant text between calls, no refusal feedback), so it is",
+           "approximate; diagnose reads its user messages and current-request tool results.",
+           f"Cases before dedupe: {len(all_rs)}; after dedupe on (model, set, task, turn, calls-prefix incl. result "
+           f"texts): {len(rs)}",
+           f"Internal exceptions in D (counted, treated as no hint): {sum(r['crashed'] for r in all_rs)}",
            "",
            "Overall",
            row("all error refusals", rs),
-           row("skipped-prerequisite subset", skipped),
+           row(BS, bs),
+           row(FR, fr),
            ""]
-    out += block("By model", rs, lambda r: r["model"]) + [""]
-    out += block("By model, skipped-prerequisite subset", skipped, lambda r: r["model"]) + [""]
-    out += block("By source", rs, lambda r: r["source"]) + [""]
-    out += block("By source, skipped-prerequisite subset", skipped, lambda r: r["source"]) + [""]
-    out += block("By error class", rs, lambda r: r["cls"]) + [""]
-    out += block("By error class, skipped-prerequisite subset", skipped, lambda r: r["cls"]) + [""]
+    for title, sub in ((None, rs), (BS, bs), (FR, fr)):
+        suffix = f", {title}" if title else ""
+        out += block("By model" + suffix, sub, lambda r: r["model"]) + [""]
+        out += block("By source" + suffix, sub, lambda r: r["source"]) + [""]
+        out += block("By error class" + suffix, sub, lambda r: r["cls"]) + [""]
     pats = collections.Counter()
     pat_hits = collections.Counter()
     for r in rs:
@@ -174,15 +243,16 @@ def report(all_rs):
     for (name, names), n in pats.most_common(30):
         out.append(f"  {name} -> {', '.join(names)}: {pat_hits[(name, names)]}/{n}")
     out.append("")
-    misses = collections.Counter((r["err"].name, r["remaining"][0], r["cls"]) for r in skipped if not r["hit"])
-    out.append("Most frequent unhelped skipped-prerequisite cases (failed call -> first remaining GT name, class)")
+    misses = collections.Counter((r["err"].name, r["remaining"][0], r["cls"]) for r in bs
+                                 if not r["hit"] and r["remaining"])
+    out.append(f"Most frequent unhelped cases, {BS} (failed call -> first remaining GT name, class)")
     for (name, first, cls), n in misses.most_common(20):
         out.append(f"  {name} -> {first} [{cls}]: {n}")
     out.append("")
     h_rs = [r for r in all_rs if r["source"] == "probe H" and r["stored_hint"] is not None]
     agree = sum(list(r["stored_hint"]) == r["remaining"] for r in h_rs)
     out.append(f"Check: recomputed remaining names equal the probe H stored hint_names in {agree}/{len(h_rs)} cases")
-    out += ["", "Tuning log (in-sample; overall coverage/precision | skipped-prerequisite coverage/precision)", TUNING_LOG]
+    out += ["", "Tuning log (in-sample)", TUNING_LOG]
     return "\n".join(out) + "\n"
 
 

@@ -54,7 +54,7 @@ Note: spec section 4 lists three owner decisions (approach C, models, outcomes).
 
 | Date | What | Numbers | Source |
 |---|---|---|---|
-| 2026-11-21 | Rule D (`diag/diagnose.py`) on backstop stage 1 N2, stage 2 F2 and probe H runs: first error refusal per turn, 1748 deduplicated cases. Dev data, in-sample (D was tuned on these cases) | All refusals: coverage 0.240, precision 0.593. Skipped-prerequisite subset (n=631): coverage 0.460, precision 0.855. qwen2.5:7b only: 0.288/0.513 overall, 0.521/0.772 on the subset | `evidence/outputs/dev_eval_d.txt` (`scripts/dev_eval_d.py`) |
+| 2026-11-21 | Rule D (`diag/diagnose.py`, v7 after review fixes) on backstop stage 1 N2, stage 2 F2 and probe H runs: first error refusal per turn, 1835 cases deduplicated per model. Dev data, in-sample (D was tuned on these cases) | All refusals: coverage 0.259, precision 0.624. Skipped prerequisite, backstop definition (n=492): coverage 0.642, precision 0.902. First remaining GT name != failed call (n=684): 0.494/0.876. qwen2.5:7b only: 0.339/0.606 overall, 0.730/0.896 on the backstop-definition subset. Precision counts only this turn's ground-truth names, so it is a lower bound | `evidence/outputs/dev_eval_d.txt` (`scripts/dev_eval_d.py`); per-version outputs `dev_eval_d_v5..v7.txt` |
 
 ## Known risks
 
