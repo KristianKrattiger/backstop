@@ -27,6 +27,15 @@ EXT_RUNS = os.path.join(ROOT, "extension", "runs")
 TOOL_NOT_FOUND_RE = re.compile(r"tool '([^']+)' not found")
 
 
+PARSER_ABORT_MARKERS = (
+    "token repeat limit reached",
+    "error parsing tool call",
+    "invalid character ",
+    "unexpected end of JSON input",
+    "cannot unmarshal ",
+)
+
+
 def ext_ollama_chat(model, messages, tools, seed):
     body = {"model": model, "messages": messages, "tools": tools, "stream": False,
             "options": {"temperature": TEMP, "seed": seed, "num_ctx": NUM_CTX, "num_predict": NUM_PREDICT}}
@@ -41,7 +50,7 @@ def ext_ollama_chat(model, messages, tools, seed):
                 err_body = e.read().decode("utf-8", errors="replace")
             except Exception:
                 pass
-            if "token repeat limit reached" in err_body or "error parsing tool call" in err_body:
+            if any(marker in err_body for marker in PARSER_ABORT_MARKERS):
                 return {"message": {"content": ""}, "repeat_aborted": True, "error": err_body[:300]}
             m = TOOL_NOT_FOUND_RE.search(err_body)
             if m:
