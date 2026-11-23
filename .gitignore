@@ -2,3 +2,5 @@ __pycache__/
 *.pyc
 .state/
 .pytest_cache/
+external/tau2-bench/
+external/.venv/

@@ -1,0 +1,16 @@
+EXPLORATORY MODEL SELECTION SMOKE TEST (Task 12 Step 1; backstop/study/smoke.py rules)
+Pool: pools\generator_dev.jsonl (first 10 tasks, dev split, arm N0, seed 1)
+Rule: turn-0 executed call >= 8/10, lookalike share <= 0.10, 0 call_failed turns.
+Candidate order: ['mistral:7b', 'granite3.3:8b', 'granite3.1-dense:8b', 'glm4:9b', 'command-r7b:latest', 'ministral-3:8b', 'gemma4:e4b', 'granite4.2:8b', 'hermes3:8b']
+
+FAIL mistral:7b: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 0/29 stops (share 0.000, max 0.10), call_failed_turns=0, N0_pass=0/10
+FAIL granite3.3:8b: turn-0 executed call in 3/10 tasks (need >= 8), lookalikes 48/61 stops (share 0.787, max 0.10), call_failed_turns=0, N0_pass=0/10
+FAIL granite3.1-dense:8b: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 62/73 stops (share 0.849, max 0.10), call_failed_turns=0, N0_pass=0/10
+FAIL glm4:9b: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 0/29 stops (share 0.000, max 0.10), call_failed_turns=0, N0_pass=0/10
+FAIL command-r7b:latest: turn-0 executed call in 0/10 tasks (need >= 8), lookalikes 0/29 stops (share 0.000, max 0.10), call_failed_turns=0, N0_pass=0/10
+PASS ministral-3:8b: turn-0 executed call in 9/10 tasks (need >= 8), lookalikes 0/29 stops (share 0.000, max 0.10), call_failed_turns=0, N0_pass=2/10
+PASS gemma4:e4b: turn-0 executed call in 8/10 tasks (need >= 8), lookalikes 0/28 stops (share 0.000, max 0.10), call_failed_turns=0, N0_pass=5/10
+SKIP granite4.2:8b: already selected 2 passing families (['ministral-3:8b', 'gemma4:e4b'])
+SKIP hermes3:8b: already selected 2 passing families (['ministral-3:8b', 'gemma4:e4b'])
+
+SELECTED (2/2): ['ministral-3:8b', 'gemma4:e4b']
