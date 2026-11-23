@@ -1,0 +1,29 @@
+{
+ "state": "stopped",
+ "launch_token": "9a1169e8b84e4e85b5cea84235efb225",
+ "pid": 42252,
+ "pool": "pools/test.jsonl",
+ "models": [
+  "qwen2.5:7b"
+ ],
+ "arms": [
+  "N0",
+  "N2",
+  "D",
+  "H"
+ ],
+ "seeds": [
+  1
+ ],
+ "limit": 1000,
+ "updated": "2026-11-22T15:50:13-08:00",
+ "n_tasks": 1000,
+ "ollama": {
+  "ollama_version": "0.40.16",
+  "models": {
+   "qwen2.5:7b": "845dbda0ea48ed749caafd9e6037047aa19acfcfd82e704d7ca97d631a0b697e"
+  }
+ },
+ "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+ "error": "ValueError: Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit"
+}

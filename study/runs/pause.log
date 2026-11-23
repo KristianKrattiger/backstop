@@ -1,0 +1,2 @@
+2026-11-21T14:09:56-08:00 run started: models ['qwen2.5:7b'] arms ['N0', 'N2', 'D', 'H'] seeds [1] tasks 1000
+2026-11-22T15:50:13-08:00 run stopped: ValueError: Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit
