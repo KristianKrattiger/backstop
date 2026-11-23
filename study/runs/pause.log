@@ -1,2 +1,11 @@
 2026-11-21T14:09:56-08:00 run started: models ['qwen2.5:7b'] arms ['N0', 'N2', 'D', 'H'] seeds [1] tasks 1000
 2026-11-22T15:50:13-08:00 run stopped: ValueError: Exceeds the limit (4300 digits) for integer string conversion; use sys.set_int_max_str_digits() to increase the limit
+2026-11-22T23:43:18-08:00 runner not running: relaunching with --resume
+2026-11-22T23:43:45-08:00 run started: models ['qwen2.5:7b'] arms ['N0', 'N2', 'D', 'H'] seeds [1] tasks 1000 code_table=deviation 1 (resume)
+2026-11-22T23:44:51-08:00 run stopped: ModelUnavailable: gen_469295947 N0: model calls failed 3 times; nothing written for it; fix the model and re-run with --resume
+2026-11-22T23:58:40-08:00 run started: models ['qwen2.5:7b'] arms ['N0', 'N2', 'D', 'H'] seeds [1] tasks 1000 code_table=deviation 2 (resume)
+2026-11-23T00:34:04-08:00 pause requested
+2026-11-23T00:34:52-08:00 paused before the next task (model unloaded)
+2026-11-23T01:23:00-08:00 resume requested
+2026-11-23T01:23:01-08:00 resumed
+2026-11-23T03:09:43-08:00 run complete
