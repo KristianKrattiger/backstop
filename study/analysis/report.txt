@@ -1,0 +1,41 @@
+VERDICT: Gain not clean (as in stage 1)
+Registered analysis (study/analyze.py; spec 5.5 + Amendment 1). Data label: confirmatory. Model qwen2.5:7b; seeds 1; tasks per arm N0 843, N2 843, D 843, H 843.
+Bootstrap 10000 draws, seed 20261121; Holm over H1 and H2 at family-wise alpha 0.05.
+Verdict inputs: H1 pass, H2 pass, guardrails fail. Precedence: guardrail fail first, then H1 (designer's call).
+
+CONFIRMATORY
+  H1 recovery D > N2 (why_gate rr, class-B refused turns): r_D 126/299 = 0.421, r_N2 44/275 = 0.160; paired tasks 843
+     lb_D (one-sided 95%, paired task bootstrap) = 0.375 (floor 0.24); raw p 0.0001, Holm p 0.0001 -> HOLDS
+  H2 task success D > N0 (exact one-sided McNemar): D 327/843 = 0.388, N0 279/843 = 0.331; b (D only) 58, c (N0 only) 10; raw p 0.0000, Holm p 0.0000 -> HOLDS
+  G1 pushed stops (stop-correct turns refused then changed): D 18/454 = 0.040, N2 22/454 = 0.048; margin 0.1634, D upper (Wilson one-sided 95%) 0.0576 vs ceiling 0.1390 -> HOLDS
+  G2 post-fork wrong actions D/N0: ratio 2.579, 95th percentile 3.524 vs ceiling 1.744 -> fails
+  (G1 margin and ceilings: evidence/outputs/margins.txt, from backstop study/analysis/report.txt lines 17, 18, 37, 39)
+
+REGISTERED, NOT VERDICT-BEARING
+  P3 TRANSPORT: D recovery by backstop error class (refused class-B turns), lower bounds one-sided 95% task bootstrap
+    skipped: 88/183 = 0.481, lb 0.420
+    other: 38/116 = 0.328, lb 0.252
+    post-stratified to skipped share 0.37: 0.384, lb 0.333
+    post-stratified to skipped share 0.41: 0.390, lb 0.340
+    post-stratified to skipped share 0.45: 0.397, lb 0.348
+    transport clause: none
+  P4 G1b spillover: stop-correct turns refused in D with a checked next turn 97; next turn passes in D 24/97 = 0.247, same task-turns in N0 30/97 = 0.309
+    turns failed with an empty model response: N0 92, N2 105, D 96, H 98
+  P5 G2 robust form (post-fork): wrong actions D 503, N0 195, ratio 2.579; leave-one-task-out range [2.282, 2.723]
+    tasks with any post-fork wrong action, D only 72, N0 only 18; exact one-sided McNemar (D > N0) p 0.0000
+
+SECONDARY (reported, not tested for the verdict; raw p, no correction)
+  D vs N2 task success: D 327/843 = 0.388, N2 291/843 = 0.345; b 37, c 1, one-sided p (D > N2) 0.0000
+  D vs H task success: D 327/843 = 0.388, H 343/843 = 0.407; D only 15, H only 31
+  D vs H recovery: H 152/303 = 0.502; share of the H-over-N2 recovery gain D captures 0.765
+  BY FAMILY (the task's generator family): task success per arm; recovery per arm
+    conversion       N0 8/56; N2 8/56 r 2/27; D 16/56 r 20/34; H 18/56 r 29/37
+    id_chains        N0 55/96; N2 61/96 r 9/34; D 61/96 r 9/34; H 74/96 r 24/36
+    multi_call       N0 0/25; N2 0/25 r 2/24; D 2/25 r 8/28; H 3/25 r 12/28
+    navigation       N0 16/58; N2 15/58 r 2/36; D 22/58 r 18/42; H 19/58 r 9/39
+    preconditions    N0 59/124; N2 67/124 r 8/22; D 75/124 r 18/23; H 75/124 r 18/23
+    read_write       N0 13/30; N2 13/30 r 5/10; D 13/30 r 5/10; H 13/30 r 6/10
+    stop_correct     N0 128/454; N2 127/454 r 16/122; D 138/454 r 48/128; H 141/454 r 54/130
+  D precision and coverage (ground truth after the run): fire rate (coverage) over D-arm error refusals 278/907 = 0.307; precision (fired hints naming >= 1 remaining GT name) 192/278 = 0.691
+  stopped again (nudged turns whose mechanism is stopped_again): N2 316/547 = 0.578, D 156/524 = 0.298, H 121/533 = 0.227
+  analyze.py H3 rate (backstop's older recovery measure: checked-and-pass over every clean-history trigger turn, no refusal condition; study/smoke_report.py h3_rate): N0 30/355 = 0.085, N2 44/352 = 0.125, D 126/380 = 0.332, H 152/385 = 0.395
