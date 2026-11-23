@@ -1,0 +1,84 @@
+REPORT (study/smoke_report.py): secondary (deviation 1-2, N=1000), n=1000 tasks, seed 1
+Data label: secondary (deviation 1-2, N=1000). Model qwen2.5:7b. Arms N0, N2, D, H; records per arm N0 1000, N2 1000, D 1000, H 1000.
+Which numbers are registered is set by study/PREREG.md, not by this report.
+Small n: counts are printed beside every rate; read rates as rough.
+
+1. TASK SUCCESS PER ARM
+  N0: 340/1000 = 0.340
+  N2: 352/1000 = 0.352
+  D: 393/1000 = 0.393
+  H: 411/1000 = 0.411
+  N0 band check [0.10, 0.70]: PASS (N0 success 340/1000 = 0.340)
+  (outside the band the generator difficulty is off and the plan goes back to Task 6)
+
+2. SHARE OF FIXABLE (NON-STOP-CORRECT) TURNS WITH A TRIGGER AT THE FIRST STOP
+  N0: 515/2957 = 0.174   <- reference arm
+  N2: 515/2957 = 0.174
+  D: 491/2957 = 0.166
+  H: 491/2957 = 0.166
+
+3. RECOVERY r (why_gate rr; registered H1 measure): class-B turns = clean-history trigger turns (trigger at first stop, every earlier checked turn passed, checked, not stop-correct); recovered = pass, among those with >= 1 error refusal
+  N0: recovery r (why_gate rr; registered H1 measure): n/a, no refusals by design; class-B turns 313, pass on their own 40/313 = 0.128
+  N2: recovery r (why_gate rr; registered H1 measure) = 58/315 = 0.184 [class-B turns 315, refused 315; pass on all class-B turns 58/315 = 0.184]
+  D: recovery r (why_gate rr; registered H1 measure) = 149/342 = 0.436 [class-B turns 342, refused 342; pass on all class-B turns 149/342 = 0.436]
+  H: recovery r (why_gate rr; registered H1 measure) = 180/348 = 0.517 [class-B turns 348, refused 348; pass on all class-B turns 180/348 = 0.517]
+  analyze.py H3 rate (secondary): checked-and-pass over EVERY clean-history trigger turn, stop-correct and unchecked turns included in the denominator; no refusal condition
+  N0: analyze.py H3 rate (secondary) = 40/414 = 0.097
+  N2: analyze.py H3 rate (secondary) = 58/415 = 0.140
+  D: analyze.py H3 rate (secondary) = 149/446 = 0.334
+  H: analyze.py H3 rate (secondary) = 180/454 = 0.396
+
+4. D: FIRE RATE AND PRECISION (ground truth used after the run only)
+  D fire rate (share of D-arm error refusals with d_fired): 311/1075 = 0.289
+  D precision (fired hints naming >= 1 remaining GT name): 219/311 = 0.704
+  (H arm: error refusals 1043, with a non-empty oracle hint 597)
+
+5. STOP-CORRECT TURNS REFUSED THEN CHANGED (a refusal followed by a state change; the harm side)
+  N0: 0/547 = 0.000
+  N2: 30/547 = 0.055
+  D: 25/547 = 0.046
+  H: 26/547 = 0.048
+
+6. WRONG ACTIONS (executed calls flagged wrong)
+  N0: total 1407 over 1000 tasks (mean 1.41 per task); tasks with any: 490/1000 = 0.490
+  N2: total 1691 over 1000 tasks (mean 1.69 per task); tasks with any: 521/1000 = 0.521
+  D: total 1740 over 1000 tasks (mean 1.74 per task); tasks with any: 523/1000 = 0.523
+  H: total 1733 over 1000 tasks (mean 1.73 per task); tasks with any: 536/1000 = 0.536
+
+7. TIME PER TASK-ARM (wall-clock, minutes)
+  N0: mean 0.18, median 0.08 min over 1000 runs
+  N2: mean 0.94, median 0.00 min over 1000 runs
+  D: mean 0.27, median 0.00 min over 1000 runs
+  H: mean 0.28, median 0.12 min over 1000 runs
+  all arms: mean 0.42, median 0.00 min over 4000 runs
+  projected GPU-hours = n_tasks x sum of per-arm mean minutes / 60 (arms N0, N2, D, H; 1.67 min per task over all arms):
+    n=40: 1.1 h; n=100: 2.8 h; n=200: 5.6 h; n=500: 13.9 h; n=1000: 27.9 h
+
+8. R-A DOWNSTREAM CHECK: SKIPPED-PREREQUISITE SHARE (backstop error_class, name level)
+  like-for-like, backstop's way: refused clean B turns in N2, passing and failing together: 192/315 = 0.610   (reference: backstop M5, refused B turns in N1/N2, 37-45%)
+  failing N0 trigger turns, clean history (a different population from backstop's; no reference value): 189/273 = 0.692
+  failing N0 trigger turns, any history (a different population from backstop's; no reference value): 272/471 = 0.577
+
+9. BY FAMILY (N0)
+  conversion       tasks  63  success 11/63 = 0.175   trigger at first stop on fixable turns 62/208 = 0.298
+  id_chains        tasks 110  success 65/110 = 0.591   trigger at first stop on fixable turns 47/383 = 0.123
+  multi_call       tasks  31  success 1/31 = 0.032   trigger at first stop on fixable turns 66/109 = 0.606
+  navigation       tasks  64  success 20/64 = 0.312   trigger at first stop on fixable turns 74/225 = 0.329
+  preconditions    tasks 148  success 73/148 = 0.493   trigger at first stop on fixable turns 38/514 = 0.074
+  read_write       tasks  37  success 15/37 = 0.405   trigger at first stop on fixable turns 17/137 = 0.124
+  stop_correct     tasks 547  success 155/547 = 0.283   trigger at first stop on fixable turns 211/1381 = 0.153
+
+10. ABSORBING-FAILURE REFIT (secondary; N0 reference, N2 treated; model and code from backstop evidence/scripts/why_gate.py M3, see the provenance comment in study/smoke_report.py)
+  N0 tasks 1000; consecutive checked-turn pairs 1957; after-pass failures 317
+  q = P(pass | previous checked turn passed) = 0.719; share of after-pass failures that are trigger turns = 0.495
+  observed N2 recovery r = 0.184; model gain at that r = +0.034; observed N2 - N0 task success = +0.012
+  model gain with r = 1: +0.221
+  IMPLIED RECOVERY r NEEDED FOR +0.08: 0.410
+
+11. BRANCHING (Amendment 1, P1: the arms of a task share one response cache)
+  model calls per arm, cached (served from the shared cache) / fresh (sent to the model): N0 5119/3587; N2 6504/4233; D 6110/5264; H 5730/5293
+  (the cached/fresh split per arm depends on the shuffled arm order: the first arm of a task pays for the shared prefix; only the totals are meaningful)
+  tasks where all four arms have identical call trajectories (executed calls, in order): 602/1000 = 0.602
+  quiet tasks (no arm refused) whose arms disagree on the outcome (must be 0): 0 of 580
+  D vs N0, paired task outcomes, all tasks: b (N0 pass, D fail) = 13, c (D pass, N0 fail) = 66, discordance (b + c) / n = 79/1000 = 0.079
+  D vs N0, paired task outcomes, tasks where some arm refused: b (N0 pass, D fail) = 13, c (D pass, N0 fail) = 66, discordance (b + c) / n = 79/420 = 0.188

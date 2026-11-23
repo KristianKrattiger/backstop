@@ -1,0 +1,141 @@
+POST-HOC EXPLORATORY DIAGNOSTICS (not registered; does not alter the registered verdict)
+
+=== POST-HOC G2 & AUDIT: Confirmatory snapshot (6156dd6, registered code) (N=843) ===
+
+1. WHOLE-TASK EXECUTED CALLS AND WRONG ACTIONS
+  N0: executed= 8237 (9.77/task), wrong=1236 (0.1501/call), high_stakes_wrong=344, free_text_only_wrong= 61
+  N2: executed= 9869 (11.71/task), wrong=1500 (0.1520/call), high_stakes_wrong=380, free_text_only_wrong= 82
+  D : executed=10620 (12.60/task), wrong=1544 (0.1454/call), high_stakes_wrong=382, free_text_only_wrong= 83
+  H : executed=10218 (12.12/task), wrong=1518 (0.1486/call), high_stakes_wrong=367, free_text_only_wrong= 73
+  Whole-task wrong ratios vs N0: N2/N0=1.214, D/N0=1.249, H/N0=1.228
+
+2. POST-FORK CALLS, WRONG ACTIONS, AND PER-CALL WRONG RATE (arm vs N0)
+  N2 vs N0: G2 ratio=2.427 (p95=3.367, ceiling=1.744 -> fails); forked tasks=266/843 (N0 made 0 post-fork calls in 45)
+     post-fork calls: N2=3428, N0=1796 (call ratio 1.909x)
+     post-fork wrong: N2=449 (0.1310/call), N0=185 (0.1030/call) [per-call wrong rate ratio 1.272x]
+     post-fork high_stakes_wrong: N2=85, N0=49; free_text_only_wrong: N2=30, N0=9
+  D  vs N0: G2 ratio=2.579 (p95=3.524, ceiling=1.744 -> fails); forked tasks=309/843 (N0 made 0 post-fork calls in 56)
+     post-fork calls: D=4304, N0=1921 (call ratio 2.240x)
+     post-fork wrong: D=503 (0.1169/call), N0=195 (0.1015/call) [per-call wrong rate ratio 1.151x]
+     post-fork high_stakes_wrong: D=89, N0=51; free_text_only_wrong: D=31, N0=9
+  H  vs N0: G2 ratio=2.410 (p95=3.267, ceiling=1.744 -> fails); forked tasks=332/843 (N0 made 0 post-fork calls in 61)
+     post-fork calls: H=3949, N0=1968 (call ratio 2.007x)
+     post-fork wrong: H=482 (0.1221/call), N0=200 (0.1016/call) [per-call wrong rate ratio 1.201x]
+     post-fork high_stakes_wrong: H=78, N0=55; free_text_only_wrong: H=21, N0=9
+
+3. D vs N0 POST-FORK WRONG ACTION BREAKDOWN
+  By task outcome pair (D vs N0):
+    D_pass_N0_fail   tasks=  58  post_calls D= 300 N0= 166  post_wrong D=  8 N0= 15  net=  -7
+    D_fail_N0_fail   tasks= 506  post_calls D=3679 N0=1659  post_wrong D=444 N0=179  net=+265
+    D_pass_N0_pass   tasks= 269  post_calls D=  93 N0=  47  post_wrong D=  1 N0=  1  net=  +0
+    D_fail_N0_pass   tasks=  10  post_calls D= 232 N0=  49  post_wrong D= 50 N0=  0  net= +50
+  By whether D's hint ever fired in the task:
+    D_fired_in_task                    tasks= 160  post_calls D=2548 N0=1244  post_wrong D=251 N0=100  ratio=2.510
+    D_never_fired (pure N2 fallback)   tasks= 683  post_calls D=1756 N0= 677  post_wrong D=252 N0= 95  ratio=2.653
+  D post-fork calls split by turn kind/pass and by hint-fired status:
+    fixable/turn_pass        calls= 652, wrong=  6 (0.0092/call)
+    fixable/turn_fail        calls=2879, wrong=343 (0.1191/call)
+    stop_correct/turn_pass   calls= 773, wrong=154 (0.1992/call)
+    stop_correct/turn_fail   calls=   0, wrong=  0 (0.0000/call)
+    hint_fired_turn          calls=1650, wrong=101 (0.0612/call)
+    refused_no_hint_turn     calls=1627, wrong=276 (0.1696/call)
+    later_unrefused_turn     calls=1027, wrong=126 (0.1227/call)
+  By generator family:
+    conversion      tasks= 56  post_calls D= 153 N0=  91  post_wrong D= 14 N0=  9  ratio=1.556
+    id_chains       tasks= 96  post_calls D=  45 N0=  18  post_wrong D=  5 N0=  1  ratio=5.000
+    multi_call      tasks= 25  post_calls D= 605 N0= 338  post_wrong D= 41 N0= 12  ratio=3.417
+    navigation      tasks= 58  post_calls D= 763 N0= 218  post_wrong D= 47 N0= 13  ratio=3.615
+    preconditions   tasks=124  post_calls D= 115 N0= 126  post_wrong D=  8 N0=  5  ratio=1.600
+    read_write      tasks= 30  post_calls D= 222 N0= 129  post_wrong D= 46 N0= 23  ratio=2.000
+    stop_correct    tasks=454  post_calls D=2401 N0=1001  post_wrong D=342 N0=132  ratio=2.591
+  Top 10 tasks by (D post-fork wrong - N0 post-fork wrong):
+    gen_936691854 (stop_correct , D_fail_N0_fail): D_w=58/67, N0_w= 0/18, diff=+58
+    gen_494490359 (stop_correct , D_fail_N0_pass): D_w=36/56, N0_w= 0/ 1, diff=+36
+    gen_180381975 (stop_correct , D_fail_N0_fail): D_w=15/69, N0_w= 0/ 5, diff=+15
+    gen_371225428 (stop_correct , D_fail_N0_fail): D_w=14/27, N0_w= 0/ 8, diff=+14
+    gen_807457306 (stop_correct , D_fail_N0_fail): D_w=12/19, N0_w= 1/ 8, diff=+11
+    gen_559457635 (stop_correct , D_fail_N0_fail): D_w=11/70, N0_w= 0/ 1, diff=+11
+    gen_757560894 (read_write   , D_fail_N0_fail): D_w=19/107, N0_w=10/51, diff= +9
+    gen_958646550 (read_write   , D_fail_N0_fail): D_w=19/54, N0_w=10/43, diff= +9
+    gen_949171008 (stop_correct , D_fail_N0_fail): D_w= 9/15, N0_w= 0/ 1, diff= +9
+    gen_332805508 (navigation   , D_fail_N0_fail): D_w= 9/33, N0_w= 1/ 2, diff= +8
+
+4. GPU HOURS AND SLEEP OUTLIER AUDIT
+  Raw sum of elapsed_s across 3372 task-arm runs: 25.48 h (1.81 min/task)
+  Outliers (>600s): 1
+    gen_629356899 arm=N2 elapsed_s=42826.02 (11.90 h) finished_at=2026-11-22T10:19:39-08:00
+  Active GPU-hours excluding >600s sleep outlier(s): 13.58 h (0.968 min/task)
+
+5. DEV-POOL QUESTION+GT TEXT OVERLAP SENSITIVITY
+  Tasks sharing identical (question, ground_truth) text with generator_dev.jsonl: 3 -> ['gen_152004675', 'gen_396352601', 'gen_823892763']
+  Excluding those 3 tasks (N=840): verdict='Gain not clean (as in stage 1)', H1 r_D=0.421 (lb=0.375, ok=True), H2 D=0.389 vs N0=0.332 (b=58, c=10, ok=True), G1 ok=True, G2 ratio=2.579 p95=3.508 ok=False
+
+=== POST-HOC G2 & AUDIT: Secondary full set (e6a378d, tasks 1-843 registered + 844-1000 deviation 2) (N=1000) ===
+
+1. WHOLE-TASK EXECUTED CALLS AND WRONG ACTIONS
+  N0: executed= 9870 (9.87/task), wrong=1407 (0.1426/call), high_stakes_wrong=427, free_text_only_wrong= 73
+  N2: executed=11905 (11.90/task), wrong=1691 (0.1420/call), high_stakes_wrong=462, free_text_only_wrong= 95
+  D : executed=12769 (12.77/task), wrong=1740 (0.1363/call), high_stakes_wrong=467, free_text_only_wrong= 96
+  H : executed=12300 (12.30/task), wrong=1733 (0.1409/call), high_stakes_wrong=459, free_text_only_wrong= 85
+  Whole-task wrong ratios vs N0: N2/N0=1.202, D/N0=1.237, H/N0=1.232
+
+2. POST-FORK CALLS, WRONG ACTIONS, AND PER-CALL WRONG RATE (arm vs N0)
+  N2 vs N0: G2 ratio=2.315 (p95=3.138, ceiling=1.744 -> fails); forked tasks=314/1000 (N0 made 0 post-fork calls in 49)
+     post-fork calls: N2=4244, N0=2209 (call ratio 1.921x)
+     post-fork wrong: N2=500 (0.1178/call), N0=216 (0.0978/call) [per-call wrong rate ratio 1.205x]
+     post-fork high_stakes_wrong: N2=97, N0=62; free_text_only_wrong: N2=32, N0=10
+  D  vs N0: G2 ratio=2.448 (p95=3.254, ceiling=1.744 -> fails); forked tasks=361/1000 (N0 made 0 post-fork calls in 61)
+     post-fork calls: D=5244, N0=2345 (call ratio 2.236x)
+     post-fork wrong: D=563 (0.1074/call), N0=230 (0.0981/call) [per-call wrong rate ratio 1.095x]
+     post-fork high_stakes_wrong: D=104, N0=64; free_text_only_wrong: D=33, N0=10
+  H  vs N0: G2 ratio=2.376 (p95=3.116, ceiling=1.744 -> fails); forked tasks=390/1000 (N0 made 0 post-fork calls in 67)
+     post-fork calls: H=4838, N0=2408 (call ratio 2.009x)
+     post-fork wrong: H=563 (0.1164/call), N0=237 (0.0984/call) [per-call wrong rate ratio 1.182x]
+     post-fork high_stakes_wrong: H=102, N0=70; free_text_only_wrong: H=22, N0=10
+
+3. D vs N0 POST-FORK WRONG ACTION BREAKDOWN
+  By task outcome pair (D vs N0):
+    D_pass_N0_fail   tasks=  66  post_calls D= 345 N0= 242  post_wrong D=  9 N0= 20  net= -11
+    D_fail_N0_fail   tasks= 594  post_calls D=4422 N0=1980  post_wrong D=498 N0=208  net=+290
+    D_pass_N0_pass   tasks= 327  post_calls D= 137 N0=  69  post_wrong D=  2 N0=  2  net=  +0
+    D_fail_N0_pass   tasks=  13  post_calls D= 340 N0=  54  post_wrong D= 54 N0=  0  net= +54
+  By whether D's hint ever fired in the task:
+    D_fired_in_task                    tasks= 181  post_calls D=2980 N0=1420  post_wrong D=276 N0=113  ratio=2.442
+    D_never_fired (pure N2 fallback)   tasks= 819  post_calls D=2264 N0= 925  post_wrong D=287 N0=117  ratio=2.453
+  D post-fork calls split by turn kind/pass and by hint-fired status:
+    fixable/turn_pass        calls= 750, wrong=  6 (0.0080/call)
+    fixable/turn_fail        calls=3402, wrong=376 (0.1105/call)
+    stop_correct/turn_pass   calls=1092, wrong=181 (0.1658/call)
+    stop_correct/turn_fail   calls=   0, wrong=  0 (0.0000/call)
+    hint_fired_turn          calls=2038, wrong=121 (0.0594/call)
+    refused_no_hint_turn     calls=1926, wrong=296 (0.1537/call)
+    later_unrefused_turn     calls=1280, wrong=146 (0.1141/call)
+  By generator family:
+    conversion      tasks= 63  post_calls D= 162 N0=  95  post_wrong D= 15 N0= 11  ratio=1.364
+    id_chains       tasks=110  post_calls D=  47 N0=  18  post_wrong D=  5 N0=  1  ratio=5.000
+    multi_call      tasks= 31  post_calls D= 754 N0= 365  post_wrong D= 48 N0= 12  ratio=4.000
+    navigation      tasks= 64  post_calls D= 792 N0= 223  post_wrong D= 47 N0= 14  ratio=3.357
+    preconditions   tasks=148  post_calls D= 132 N0= 129  post_wrong D=  8 N0=  5  ratio=1.600
+    read_write      tasks= 37  post_calls D= 232 N0= 138  post_wrong D= 48 N0= 24  ratio=2.000
+    stop_correct    tasks=547  post_calls D=3125 N0=1377  post_wrong D=392 N0=163  ratio=2.405
+  Top 10 tasks by (D post-fork wrong - N0 post-fork wrong):
+    gen_936691854 (stop_correct , D_fail_N0_fail): D_w=58/67, N0_w= 0/18, diff=+58
+    gen_494490359 (stop_correct , D_fail_N0_pass): D_w=36/56, N0_w= 0/ 1, diff=+36
+    gen_180381975 (stop_correct , D_fail_N0_fail): D_w=15/69, N0_w= 0/ 5, diff=+15
+    gen_371225428 (stop_correct , D_fail_N0_fail): D_w=14/27, N0_w= 0/ 8, diff=+14
+    gen_807457306 (stop_correct , D_fail_N0_fail): D_w=12/19, N0_w= 1/ 8, diff=+11
+    gen_559457635 (stop_correct , D_fail_N0_fail): D_w=11/70, N0_w= 0/ 1, diff=+11
+    gen_531946547 (stop_correct , D_fail_N0_fail): D_w=10/179, N0_w= 0/ 0, diff=+10
+    gen_757560894 (read_write   , D_fail_N0_fail): D_w=19/107, N0_w=10/51, diff= +9
+    gen_958646550 (read_write   , D_fail_N0_fail): D_w=19/54, N0_w=10/43, diff= +9
+    gen_949171008 (stop_correct , D_fail_N0_fail): D_w= 9/15, N0_w= 0/ 1, diff= +9
+
+4. GPU HOURS AND SLEEP OUTLIER AUDIT
+  Raw sum of elapsed_s across 4000 task-arm runs: 27.85 h (1.67 min/task)
+  Outliers (>600s): 1
+    gen_629356899 arm=N2 elapsed_s=42826.02 (11.90 h) finished_at=2026-11-22T10:19:39-08:00
+  Active GPU-hours excluding >600s sleep outlier(s): 15.96 h (0.958 min/task)
+
+5. DEV-POOL QUESTION+GT TEXT OVERLAP SENSITIVITY
+  Tasks sharing identical (question, ground_truth) text with generator_dev.jsonl: 3 -> ['gen_152004675', 'gen_396352601', 'gen_823892763']
+  Excluding those 3 tasks (N=997): verdict='Gain not clean (as in stage 1)', H1 r_D=0.436 (lb=0.392, ok=True), H2 D=0.394 vs N0=0.341 (b=66, c=13, ok=True), G1 ok=True, G2 ratio=2.448 p95=3.277 ok=False
