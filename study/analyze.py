@@ -469,15 +469,16 @@ def build_report(records, tasks, label):
 
 def main(runs_dir, out, *, label, pool=DEFAULT_POOL, model=None, check=None):
     """label (required, no default) names the data in the report header, e.g. "confirmatory" or "smoke (exploratory)".
-    With a label starting "confirmatory" the frozen-file hashes are checked first (`study/hashes.py` `check`, or `check`) and the
-    analysis refuses on a mismatch."""
+    With a label starting "confirmatory" the frozen-file hashes are checked strictly against the registered table in
+    study/PREREG.md (`study/hashes.py` `check(registered_only=True)`, or `check`); deviation runs are never confirmatory
+    and the analysis refuses on a mismatch. Other labels run with no hash gate."""
     if label.startswith("confirmatory"):
         if check is None:
             from study import hashes
-            check = hashes.check
+            check = lambda: hashes.check(registered_only=True)
         if not check():
             raise SystemExit("confirmatory analysis refused: frozen files differ from study/PREREG.md "
-                             "(python study/hashes.py --check)")
+                             "(deviation runs are not confirmatory; python study/hashes.py --check --registered-only)")
     records = load_runs(runs_dir, model)
     if not records:
         raise SystemExit(f"no records under {runs_dir}")

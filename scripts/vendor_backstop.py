@@ -25,7 +25,6 @@ DEFAULT_SRC = os.environ.get("BACKSTOP_SRC", "C:/Users/krist/Projects/backstop")
 # directory `src` is copied recursively (without __pycache__). `rewrite` rewrites the import lines
 # that name `backstop.` to `backstop_core.`.
 COPIES = [
-    {"src": "adapters/bfcl/bfcl_env.py", "dst": "adapters/bfcl/bfcl_env.py", "rewrite": False},
     {"src": "adapters/bfcl/canonical.py", "dst": "adapters/bfcl/canonical.py", "rewrite": False},
     {"src": "adapters/bfcl/provenance.py", "dst": "adapters/bfcl/provenance.py", "rewrite": False},  # canonical imports it
     {"src": "adapters/bfcl/tasks.py", "dst": "adapters/bfcl/tasks.py", "rewrite": False},  # loop imports it
@@ -63,7 +62,9 @@ DERIVED = [
      "note": "table format, CRLF->LF sha and check kept; the frozen list is this repo's (CODE fixed files plus CODE_GLOBS for diag, gen "
              "recursive, adapters/bfcl, backstop_core, the BFCL simulator, the vendored mpmath and tests; also scripts/dev_eval_d.py and pools/generator_dev.jsonl; DATA_DIR recursive; __pycache__ excluded); check "
              "also fails on a missing PREREG, a missing frozen file or an empty table; --write regenerates the table between markers "
-             "in study/PREREG.md; --prereg/--root options."},
+             "in study/PREREG.md (refused after registration); --write-deviation regenerates the latest table in study/DEVIATIONS.md; --prereg/--deviations/--root options."},
+    {"file": "adapters/bfcl/bfcl_env.py", "src": "adapters/bfcl/bfcl_env.py",
+     "note": 'Deviation 1 (2026-11-22): catch ValueError during result serialization (json.dumps/str) in Env.call and return CallResult("Error during execution: result too large to return", True, changed); byte-identical for all results that previously serialized.'},
 ]
 
 IMPORT_RE = re.compile(rb"(?m)^([ \t]*(?:from|import)[ \t]+)backstop\.")

@@ -17,7 +17,6 @@ Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backsto
 
 | file | source | commit | sha256 | source_sha256 | status |
 | --- | --- | --- | --- | --- | --- |
-| `adapters/bfcl/bfcl_env.py` | `adapters/bfcl/bfcl_env.py` | b7de6a6 | e850c4948c8b66c32cfd9701118e2f88f6230e4528da81a364af5c9b4a06138c | e850c4948c8b66c32cfd9701118e2f88f6230e4528da81a364af5c9b4a06138c | `copied` |
 | `adapters/bfcl/canonical.py` | `adapters/bfcl/canonical.py` | b7de6a6 | 1b643d1ac39c914937d55c87ded84d2413e5d42b966c7053d846524b35e0873a | 1b643d1ac39c914937d55c87ded84d2413e5d42b966c7053d846524b35e0873a | `copied` |
 | `adapters/bfcl/provenance.py` | `adapters/bfcl/provenance.py` | b7de6a6 | a9c6c497fcb54c40ab454342b29aa8d477d018821facb6b90ac18371d91a2f58 | a9c6c497fcb54c40ab454342b29aa8d477d018821facb6b90ac18371d91a2f58 | `copied` |
 | `adapters/bfcl/tasks.py` | `adapters/bfcl/tasks.py` | b7de6a6 | 42d8664fcde48675d284d6195a9fbe9cc7bd8f06e0314f36e51858d0c4dd8db1 | 42d8664fcde48675d284d6195a9fbe9cc7bd8f06e0314f36e51858d0c4dd8db1 | `copied` |
@@ -162,6 +161,7 @@ Regenerate with `python scripts/vendor_backstop.py`; verify with `vendor_backsto
 | `scripts/dev_eval_d.py` | `evidence/scripts/why_gate.py` | b7de6a6 | - | 75a7a89448f38b2de9625a2414871bc3ecdbb7255267ba4cdc19270e2ff2be4b | `derived` |
 | `study/run.py` | `stage2/run.py` | b7de6a6 | - | 7080219a18f90ede8326489ab877ac82c652264bc8b41e1267314caa1ef6f581 | `derived` |
 | `study/hashes.py` | `study/hashes.py` | b7de6a6 | - | 70ad484d481fb8a7aedb400fde3582cb8025473b312d9b84a453ba37c29845ff | `derived` |
+| `adapters/bfcl/bfcl_env.py` | `adapters/bfcl/bfcl_env.py` | b7de6a6 | - | e850c4948c8b66c32cfd9701118e2f88f6230e4528da81a364af5c9b4a06138c | `derived` |
 
 Changes in derived files:
 
@@ -169,4 +169,5 @@ Changes in derived files:
 - `study/smoke_report.py`: the M3 absorbing-failure model (q, tr, q_eff, pred and the bisection for +0.08) lifted into absorbing_fit over lists of records (N0 reference, N2 treated, all smoke tasks instead of the base set), empty-input guards added, arithmetic unchanged; clean_trigger_turns follows classed_turns (class B); the skipped-prerequisite classification is imported from scripts/dev_eval_d.py.
 - `scripts/dev_eval_d.py`: gt_names, error_call and error_class copied verbatim (error_class renamed backstop_error_class, GT_NAME regex included) at the top of the script, the rest of the file is new.
 - `study/run.py`: run_interleaved, `_done`, the pause flag and the status/launch/pause/resume commands, kept as in stage2/run.py in shape and rewritten for branched execution (one SharedChat per (model, seed), arms of a task run back to back in an order shuffled per (seed, task id), pause only between tasks, response store per (model, seed) repaired on resume); the pilot task set, the F-arms and runqueue are dropped, `_done` and the repair step live in study/runlib.py (shared with study/smoke.py), the pause wait unloads the model through Ollama directly, and lists are comma-separated; guard_confirmatory (refuse unless study/PREREG.md exists and study/hashes.py --check passes, called by run and launch) adapted from backstop study/run.py.
-- `study/hashes.py`: table format, CRLF->LF sha and check kept; the frozen list is this repo's (CODE fixed files plus CODE_GLOBS for diag, gen recursive, adapters/bfcl, backstop_core, the BFCL simulator, the vendored mpmath and tests; also scripts/dev_eval_d.py and pools/generator_dev.jsonl; DATA_DIR recursive; __pycache__ excluded); check also fails on a missing PREREG, a missing frozen file or an empty table; --write regenerates the table between markers in study/PREREG.md; --prereg/--root options.
+- `study/hashes.py`: table format, CRLF->LF sha and check kept; the frozen list is this repo's (CODE fixed files plus CODE_GLOBS for diag, gen recursive, adapters/bfcl, backstop_core, the BFCL simulator, the vendored mpmath and tests; also scripts/dev_eval_d.py and pools/generator_dev.jsonl; DATA_DIR recursive; __pycache__ excluded); check also fails on a missing PREREG, a missing frozen file or an empty table; --write regenerates the table between markers in study/PREREG.md (refused after registration); --write-deviation regenerates the latest table in study/DEVIATIONS.md; --prereg/--deviations/--root options.
+- `adapters/bfcl/bfcl_env.py`: Deviation 1 (2026-11-22): catch ValueError during result serialization (json.dumps/str) in Env.call and return CallResult("Error during execution: result too large to return", True, changed); byte-identical for all results that previously serialized.

@@ -99,16 +99,24 @@ def run_log_path(runs=RUNS):
 # ---- hash gate ------------------------------------------------------------------------------------------------------------
 
 def guard_confirmatory(check=None, prereg=None):
-    """Refuse (SystemExit) unless the PREREG exists and every frozen file matches its registered hash (backstop
-    study/run.py `guard_confirmatory`, adapted)."""
+    """Refuse (SystemExit) unless the PREREG exists and every frozen file matches either the registered hash table
+    in study/PREREG.md or the latest deviation table in study/DEVIATIONS.md (backstop study/run.py `guard_confirmatory`,
+    adapted). Returns the matched table label ("registered" or "deviation N")."""
     prereg = prereg or PREREG
     if not os.path.exists(prereg):
         sys.exit(f"run refused: study not registered ({os.path.relpath(prereg, ROOT)} missing)")
     if check is None:
         from study import hashes
-        check = hashes.check
-    if not check():
-        sys.exit("run refused: frozen files differ from study/PREREG.md (python study/hashes.py --check)")
+        matched = hashes.match_table()
+        if not matched:
+            sys.exit("run refused: frozen files differ from study/PREREG.md and study/DEVIATIONS.md "
+                     "(python study/hashes.py --check)")
+        return matched
+    res = check()
+    if not res:
+        sys.exit("run refused: frozen files differ from study/PREREG.md and study/DEVIATIONS.md "
+                 "(python study/hashes.py --check)")
+    return res if isinstance(res, str) else "registered"
 
 
 # ---- the interleaved run --------------------------------------------------------------------------------------------------
@@ -439,7 +447,7 @@ _LIVE = ("launched", "running", "paused")  # states in which the recorded pid ma
 
 def cmd_run(a, runs=RUNS, chat=None, provenance=None):
     global _RUN_LOG
-    guard_confirmatory()
+    code_table = guard_confirmatory() or "registered"
     stdout_is_log = getattr(a, "stdout_is_log", False)
     st = load_state(runs)
     # A foreground run does not start while a `launch` is between its record and its spawn. The child `launch` spawns
@@ -459,9 +467,9 @@ def cmd_run(a, runs=RUNS, chat=None, provenance=None):
         for m in a.models:
             check_ollama(m)
         save_state(runs, dict(state="running", pid=os.getpid(), pool=a.pool, models=a.models, arms=a.arms,
-                              seeds=a.seeds, limit=a.limit, n_tasks=len(tasks)), drop=("error",))
-        _note(runs, f"run started: models {a.models} arms {a.arms} seeds {a.seeds} tasks {len(tasks)}"
-                    f"{' (resume)' if a.resume else ''}")
+                              seeds=a.seeds, limit=a.limit, n_tasks=len(tasks), code_table=code_table), drop=("error",))
+        _note(runs, f"run started: models {a.models} arms {a.arms} seeds {a.seeds} tasks {len(tasks)} "
+                    f"code_table={code_table}{' (resume)' if a.resume else ''}")
         try:
             prov = (provenance or ollama_provenance)(a.models)
             save_state(runs, dict(ollama=prov, python=sys.version))
@@ -483,7 +491,7 @@ def cmd_run(a, runs=RUNS, chat=None, provenance=None):
 
 
 def cmd_launch(a, runs=RUNS, alive=pid_alive):
-    guard_confirmatory()
+    code_table = guard_confirmatory() or "registered"
     os.makedirs(runs, exist_ok=True)
     kind, info = lock_state(runs)
     if kind == "held":
@@ -510,7 +518,7 @@ def cmd_launch(a, runs=RUNS, alive=pid_alive):
     # differ from Popen's: a venv python.exe on Windows is a trampoline).
     token = uuid.uuid4().hex
     save_state(runs, dict(state="launched", launch_token=token, pid=os.getpid(), pool=a.pool, models=a.models, arms=a.arms,
-                          seeds=a.seeds, limit=a.limit), drop=("error",))
+                          seeds=a.seeds, limit=a.limit, code_table=code_table), drop=("error",))
     try:
         p = subprocess.Popen(args, cwd=ROOT, stdin=subprocess.DEVNULL,
                              stdout=open(run_log_path(runs), "a", encoding="utf-8"), stderr=subprocess.STDOUT,

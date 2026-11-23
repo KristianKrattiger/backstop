@@ -550,12 +550,35 @@ def test_confirmatory_label_refuses_when_hashes_differ(tmp_path):
     assert not (tmp_path / "r.txt").exists()
 
 
-def test_confirmatory_label_uses_hashes_check_by_default(tmp_path, monkeypatch):
+def test_confirmatory_label_uses_hashes_check_registered_only_by_default(tmp_path, monkeypatch):
     from study import hashes
     calls = []
-    monkeypatch.setattr(hashes, "check", lambda: calls.append(1) or True)
+    monkeypatch.setattr(hashes, "check", lambda **kw: calls.append(kw) or True)
     an.main(SMOKE, str(tmp_path / "r.txt"), label="confirmatory", pool=POOL)
-    assert calls == [1] and (tmp_path / "r.txt").exists()
+    assert calls == [{"registered_only": True}] and (tmp_path / "r.txt").exists()
+
+
+def test_confirmatory_label_refuses_deviation_table_while_secondary_allows_it(tmp_path, monkeypatch):
+    from study import hashes
+    from tests.test_hashes import _deviations, _register, _tree
+    tree = tmp_path / "repo"
+    _tree(tree)
+    prereg = _register(tree)
+    (tree / "diag/gate.py").write_bytes(b"a = 99\n")
+    dev = _deviations(tree)
+    hashes.write_deviation(deviations=dev, root=str(tree))
+    assert hashes.check(prereg=prereg, deviations=dev, root=str(tree)) is True
+
+    real_check = hashes.check
+    monkeypatch.setattr(hashes, "check",
+                        lambda **kw: real_check(prereg=prereg, deviations=dev, root=str(tree), **kw))
+    with pytest.raises(SystemExit, match="deviation runs are not confirmatory"):
+        an.main(SMOKE, str(tmp_path / "conf.txt"), label="confirmatory", pool=POOL)
+    assert not (tmp_path / "conf.txt").exists()
+    with pytest.raises(SystemExit):
+        an.main(SMOKE, str(tmp_path / "conf2.txt"), label="confirmatory (N=1000)", pool=POOL)
+    text = an.main(SMOKE, str(tmp_path / "sec.txt"), label="secondary (deviation 1, N=1000)", pool=POOL)
+    assert "secondary (deviation 1, N=1000)" in text and (tmp_path / "sec.txt").exists()
 
 
 def test_other_labels_do_not_run_the_hash_check(tmp_path):

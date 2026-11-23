@@ -80,12 +80,15 @@ class Env:
         err = isinstance(r, dict) and "error" in r
         if isinstance(r, str):
             return CallResult(r, err, changed)
-        if isinstance(r, dict):
-            try:
-                return CallResult(json.dumps(r), err, changed)
-            except TypeError:
-                return CallResult(str(r), err, changed)
-        return CallResult(str(r), err, changed)
+        try:
+            if isinstance(r, dict):
+                try:
+                    return CallResult(json.dumps(r), err, changed)
+                except TypeError:
+                    return CallResult(str(r), err, changed)
+            return CallResult(str(r), err, changed)
+        except ValueError:
+            return CallResult("Error during execution: result too large to return", True, changed)
 
     def call_string(self, s):
         """execute a ground-truth call string like "mv(source='a', destination='b')" via ast, no eval"""

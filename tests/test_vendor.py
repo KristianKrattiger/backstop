@@ -114,3 +114,36 @@ def test_why_gate_copies_are_recorded_as_derived_rows():
     with open(os.path.join(ROOT, "SOURCES.md"), encoding="utf-8") as f:
         text = f.read()
     assert "- `study/smoke_report.py`: " in text and "- `scripts/dev_eval_d.py`: " in text
+
+
+def test_env_call_handles_huge_int_value_error_and_preserves_ordinary_results():
+    env = bfcl_env.Env({"involved_classes": ["MathAPI"], "initial_config": {}})
+    # Real math power call that caused the confirmatory crash at task 844 (int > 4300 digits)
+    huge = env.call("power", {"base": 8, "exponent": 1000000})
+    assert huge == bfcl_env.CallResult("Error during execution: result too large to return", True, False)
+
+    # Stub methods exercising str(r) directly and TypeError -> str(r) -> ValueError
+    env.methods["_bare_huge"] = lambda: 8 ** 20000
+    env.methods["_nonjson_huge"] = lambda: {"obj": object(), "big": 8 ** 20000}
+    env.methods["_str_ok"] = lambda: "plain text"
+    env.methods["_err_dict"] = lambda: {"error": "bad input"}
+    env.methods["_nonjson_ok"] = lambda: {"val": {1}}
+    env.methods["_bare_int"] = lambda: 42
+    assert env.call("_bare_huge") == bfcl_env.CallResult("Error during execution: result too large to return", True, False)
+    assert env.call("_nonjson_huge") == bfcl_env.CallResult("Error during execution: result too large to return", True, False)
+
+    # Ordinary results stay byte-identical
+    assert env.call("power", {"base": 2, "exponent": 10}) == bfcl_env.CallResult('{"result": 1024}', False, False)
+    assert env.call("_str_ok") == bfcl_env.CallResult("plain text", False, False)
+    assert env.call("_err_dict") == bfcl_env.CallResult('{"error": "bad input"}', True, False)
+    assert env.call("_nonjson_ok") == bfcl_env.CallResult("{'val': {1}}", False, False)
+    assert env.call("_bare_int") == bfcl_env.CallResult("42", False, False)
+
+
+def test_bfcl_env_recorded_as_derived_in_sources():
+    rows = {r["file"]: r for r in vendor_backstop.read_sources(ROOT)}
+    row = rows["adapters/bfcl/bfcl_env.py"]
+    assert row["status"] == "derived" and row["source"] == "adapters/bfcl/bfcl_env.py"
+    assert re.fullmatch(r"[0-9a-f]{64}", row["source_sha256"])
+    with open(os.path.join(ROOT, "SOURCES.md"), encoding="utf-8") as f:
+        assert "- `adapters/bfcl/bfcl_env.py`: " in f.read()

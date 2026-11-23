@@ -635,19 +635,22 @@ def test_guard_refuses_when_hashes_differ(tmp_path):
 def test_guard_passes_when_hashes_match(tmp_path):
     p = tmp_path / "PREREG.md"
     p.write_text("registered", encoding="utf-8")
-    assert REAL_GUARD(check=lambda: True, prereg=str(p)) is None
+    assert REAL_GUARD(check=lambda: True, prereg=str(p)) == "registered"
+    assert REAL_GUARD(check=lambda: "deviation 1", prereg=str(p)) == "deviation 1"
 
 
-def test_guard_uses_hashes_check_by_default(tmp_path, monkeypatch):
+def test_guard_uses_hashes_match_table_by_default(tmp_path, monkeypatch):
     from study import hashes
     p = tmp_path / "PREREG.md"
     p.write_text("registered", encoding="utf-8")
     monkeypatch.setattr(run, "PREREG", str(p))
-    monkeypatch.setattr(hashes, "check", lambda: False)
+    monkeypatch.setattr(hashes, "match_table", lambda: None)
     with pytest.raises(SystemExit):
         REAL_GUARD()
-    monkeypatch.setattr(hashes, "check", lambda: True)
-    assert REAL_GUARD() is None
+    monkeypatch.setattr(hashes, "match_table", lambda: "registered")
+    assert REAL_GUARD() == "registered"
+    monkeypatch.setattr(hashes, "match_table", lambda: "deviation 1")
+    assert REAL_GUARD() == "deviation 1"
 
 
 def test_guard_default_prereg_is_study_prereg():
@@ -1212,3 +1215,22 @@ def test_cmd_resume_refuses_on_mismatch_before_touching_the_flag_or_logs(tmp_pat
                        launcher=lambda a, r: launched.append(a), alive=lambda pid: False)
     assert os.path.exists(run.flag_path(runs))
     assert not os.path.exists(run.pause_log_path(runs)) and launched == []
+
+
+def test_cmd_run_and_launch_record_code_table_in_status_and_run_log(tmp_path, monkeypatch):
+    runs = str(tmp_path / "run_dev")
+    monkeypatch.setattr(run, "guard_confirmatory", lambda: "deviation 1")
+    monkeypatch.setattr(run, "check_ollama", lambda m: None)
+    run.cmd_run(args(limit=1), runs=runs, chat=det_chat)
+    assert run.load_state(runs)["code_table"] == "deviation 1"
+    log = "\n".join(lines_in(run.run_log_path(runs)))
+    assert "code_table=deviation 1" in log
+
+    runs_l = str(tmp_path / "launch_dev")
+
+    class P:
+        pid = 1234
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: P())
+    run.cmd_launch(args(limit=1), runs=runs_l)
+    assert run.load_state(runs_l)["code_table"] == "deviation 1"
