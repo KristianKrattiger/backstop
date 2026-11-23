@@ -28,7 +28,6 @@ COPIES = [
     {"src": "adapters/bfcl/canonical.py", "dst": "adapters/bfcl/canonical.py", "rewrite": False},
     {"src": "adapters/bfcl/provenance.py", "dst": "adapters/bfcl/provenance.py", "rewrite": False},  # canonical imports it
     {"src": "adapters/bfcl/tasks.py", "dst": "adapters/bfcl/tasks.py", "rewrite": False},  # loop imports it
-    {"src": "adapters/bfcl/loop.py", "dst": "adapters/bfcl/loop.py", "rewrite": True},
     {"src": "probe/loop_p.py", "dst": "adapters/bfcl/loop_p.py", "rewrite": True},  # remaining_names, HINT_NONE
     {"src": "adapters/bfcl/vendor/bfcl", "dst": "adapters/bfcl/vendor/bfcl", "rewrite": False},
     {"src": "adapters/bfcl/vendor/pylib", "dst": "adapters/bfcl/vendor/pylib", "rewrite": False},
@@ -65,6 +64,8 @@ DERIVED = [
              "in study/PREREG.md (refused after registration); --write-deviation regenerates the latest table in study/DEVIATIONS.md; --prereg/--deviations/--root options."},
     {"file": "adapters/bfcl/bfcl_env.py", "src": "adapters/bfcl/bfcl_env.py",
      "note": 'Deviation 1 (2026-11-22): catch ValueError during result serialization (json.dumps/str) in Env.call and return CallResult("Error during execution: result too large to return", True, changed); byte-identical for all results that previously serialized.'},
+    {"file": "adapters/bfcl/loop.py", "src": "adapters/bfcl/loop.py",
+     "note": 'backstop imports rewritten to backstop_core; Deviation 2 (2026-11-22): in ollama_chat, convert Ollama HTTP 500 "token repeat limit reached" into a repeat_aborted response dict so the loop terminates the turn with end_reason="repeat_limit" instead of aborting the whole run as ModelUnavailable.'},
 ]
 
 IMPORT_RE = re.compile(rb"(?m)^([ \t]*(?:from|import)[ \t]+)backstop\.")

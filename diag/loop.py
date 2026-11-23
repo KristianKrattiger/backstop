@@ -64,6 +64,10 @@ def run_task_d(task, arm, model, seed, chat=ollama_chat, diagnose=None):
             except Exception as e:
                 end_reason, final_text = "call_failed", f"<model call failed: {type(e).__name__}: {e}>"
                 break
+            if resp.get("repeat_aborted"):
+                end_reason = "repeat_limit"
+                final_text = f"<prediction aborted: {resp.get('error', 'token repeat limit reached')}>"
+                break
             tcs = msg.get("tool_calls") or []
             messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": tcs})
             if not tcs:

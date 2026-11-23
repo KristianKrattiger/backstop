@@ -199,3 +199,57 @@ def test_h_on_a_real_miss_set_stop_correct_turn_has_no_hint():
     assert any(s["trigger"] for s in rec["turns"][ti]["stops"])  # the error is real, so the gate did refuse
     for s in rec["turns"][ti]["stops"]:
         assert s["hint_source"] is None and s["hint_names"] is None
+
+
+def test_ollama_chat_converts_token_repeat_limit_500_and_reraises_other_errors(monkeypatch):
+    import io
+    import urllib.error
+    import urllib.request
+    import loop
+
+    def fake_repeat(req, timeout=None):
+        raise urllib.error.HTTPError(
+            loop.ENDPOINT, 500, "Internal Server Error", {},
+            io.BytesIO(b'{"error":"prediction aborted, token repeat limit reached"}'),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_repeat)
+    resp = loop.ollama_chat("qwen2.5:7b", [], [], 1)
+    assert resp["repeat_aborted"] is True and resp["message"] == {"content": ""}
+    assert "token repeat limit reached" in resp["error"]
+
+    def fake_other_500(req, timeout=None):
+        raise urllib.error.HTTPError(
+            loop.ENDPOINT, 500, "Internal Server Error", {},
+            io.BytesIO(b'{"error":"out of memory"}'),
+        )
+
+    monkeypatch.setattr(urllib.request, "urlopen", fake_other_500)
+    with pytest.raises(urllib.error.HTTPError):
+        loop.ollama_chat("qwen2.5:7b", [], [], 1)
+
+
+def test_run_task_d_records_repeat_limit_without_call_failed_and_caches_in_shared_chat():
+    from diag.branch import SharedChat
+    from study.runlib import _failed_calls
+
+    calls = [0]
+
+    def chat(model, messages, tools, seed):
+        calls[0] += 1
+        if calls[0] == 1:
+            return {"message": {"content": ""}, "repeat_aborted": True,
+                    "error": '{"error":"prediction aborted, token repeat limit reached"}'}
+        return {"message": {"content": "done"}, "prompt_eval_count": 10}
+
+    t = task()
+    sc = SharedChat(chat, None)
+    sc.start_task(t["id"])
+    rec_n0 = run_task_d(t, "N0", "m", 1, chat=sc)
+    rec_d = run_task_d(t, "D", "m", 1, chat=sc)
+    assert rec_n0["turns"][0]["end_reason"] == "repeat_limit"
+    assert rec_d["turns"][0]["end_reason"] == "repeat_limit"
+    assert "token repeat limit reached" in rec_n0["turns"][0]["final_text"]
+    assert rec_n0["turns"][0]["stops"] == [] and rec_d["turns"][0]["stops"] == []
+    assert _failed_calls(rec_n0) == [] and _failed_calls(rec_d) == []
+    assert sc.hits >= 1  # second arm replayed cached repeat_aborted without calling chat again

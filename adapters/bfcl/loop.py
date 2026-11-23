@@ -3,6 +3,7 @@
 When the model replies without a tool call, `backstop.core.decide` accepts the
 stop or refuses it with feedback; a refusal keeps the turn going."""
 import json
+import urllib.error
 import urllib.request
 
 from backstop_core.core import ARMS, CallView, Refuse, decide, unresolved_error
@@ -22,8 +23,19 @@ def ollama_chat(model, messages, tools, seed):
     body = {"model": model, "messages": messages, "tools": tools, "stream": False,
             "options": {"temperature": TEMP, "seed": seed, "num_ctx": NUM_CTX, "num_predict": NUM_PREDICT}}
     req = urllib.request.Request(ENDPOINT, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
-        return json.loads(r.read())
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        if e.code == 500:
+            err_body = ""
+            try:
+                err_body = e.read().decode("utf-8", errors="replace")
+            except Exception:
+                pass
+            if "token repeat limit reached" in err_body:
+                return {"message": {"content": ""}, "repeat_aborted": True, "error": err_body[:300]}
+        raise
 
 
 def _parse_tc(tc):
