@@ -1,0 +1,36 @@
+TASK 12 PART 2A — EXPLORATORY CROSS-FAMILY GENERALIZATION SUMMARY
+Label: EXPLORATORY (not registered; never alters confirmatory study/RESULTS.md).
+Pool: extension/pool_ext.jsonl (N=250 tasks/model, seed 1, arms N0, N2, D, H, code_table=deviation 2).
+Per-model full study/analyze.py outputs:
+  - extension/analysis/ministral-3-8b_report.txt
+  - extension/analysis/gemma4-e4b_report.txt
+
+=== ministral-3:8b (N=250, 3.40 GPU h) ===
+  Verdict: Gain not clean (as in stage 1) (H1 fail, H2 fail, G1 pass, G2 fail)
+  H1 recovery: D 10/54 = 0.185 (lb 0.104), N2 12/55 = 0.218, H 19/51 = 0.373 | Holm p=0.7880
+  H2 task pass: N0 58/250 = 0.232, N2 62/250 = 0.248, D 61/250 = 0.244, H 69/250 = 0.276 | D vs N0 b=4, c=1 (Holm p=0.3750); D vs N2 b=1, c=2 (raw p=0.8750)
+  G1 pushed stops: D 0.029 (Wilson upper 0.0626 vs 0.1390 -> HOLDS)
+  D fire/precision: fired 65/196 = 0.332, precision 40/65 = 0.615
+  Post-fork G2 decomposition (vs N0):
+    N2: ratio=4.235 (p95=7.667) | calls 516 vs 233 (2.21x), wrong 72 (0.1395/call) vs 17 (0.0730/call) | forked=72 (N0=0 calls in 15)
+    D : ratio=4.235 (p95=7.778) | calls 494 vs 234 (2.11x), wrong 72 (0.1457/call) vs 17 (0.0726/call) | forked=72 (N0=0 calls in 15)
+    H : ratio=4.889 (p95=9.200) | calls 608 vs 239 (2.54x), wrong 88 (0.1447/call) vs 18 (0.0753/call) | forked=79 (N0=0 calls in 16)
+  D post-fork wrong by turn type:
+    hint_fired_turn       : 15/139 (0.1079/call)
+    refused_no_hint_turn  : 42/236 (0.1780/call)
+    later_turn            : 15/119 (0.1261/call)
+
+=== gemma4:e4b (N=250, 3.37 GPU h) ===
+  Verdict: Gain not clean (as in stage 1) (H1 fail, H2 pass, G1 pass, G2 fail)
+  H1 recovery: D 21/45 = 0.467 (lb 0.341), N2 21/47 = 0.447, H 23/47 = 0.489 | Holm p=0.3635
+  H2 task pass: N0 124/250 = 0.496, N2 138/250 = 0.552, D 139/250 = 0.556, H 138/250 = 0.552 | D vs N0 b=15, c=0 (Holm p=0.0001); D vs N2 b=2, c=1 (raw p=0.5000)
+  G1 pushed stops: D 0.000 (Wilson upper 0.0191 vs 0.1390 -> HOLDS)
+  D fire/precision: fired 50/101 = 0.495, precision 22/50 = 0.440
+  Post-fork G2 decomposition (vs N0):
+    N2: ratio=18.000 (p95=inf) | calls 274 vs 100 (2.74x), wrong 18 (0.0657/call) vs 1 (0.0100/call) | forked=40 (N0=0 calls in 13)
+    D : ratio=17.000 (p95=inf) | calls 331 vs 105 (3.15x), wrong 17 (0.0514/call) vs 1 (0.0095/call) | forked=43 (N0=0 calls in 14)
+    H : ratio=22.000 (p95=inf) | calls 291 vs 105 (2.77x), wrong 22 (0.0756/call) vs 1 (0.0095/call) | forked=44 (N0=0 calls in 13)
+  D post-fork wrong by turn type:
+    hint_fired_turn       : 3/149 (0.0201/call)
+    refused_no_hint_turn  : 12/69 (0.1739/call)
+    later_turn            : 2/113 (0.0177/call)
