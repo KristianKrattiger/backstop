@@ -1,0 +1,4 @@
+TAU2-BENCH EXPLORATORY REPORT — tau2 retail smoke gate (exploratory)
+
+  floor: pass 2/20 = 0.100 | tool_calls=0 tool_errors=0 trigger_stops=0 err_refusals=0 d_fired=0 | 5.8 min
+  N0   : pass 1/20 = 0.050 | tool_calls=125 tool_errors=84 trigger_stops=59 err_refusals=0 d_fired=0 | 26.5 min
