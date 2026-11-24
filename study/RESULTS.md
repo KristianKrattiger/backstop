@@ -1,5 +1,8 @@
 # RESULTS: backstop-diagnosis
 
+> **Official narrative synthesis:** See [`docs/FINDINGS.md`](../docs/FINDINGS.md) for the complete tagged close-out
+> report (including the cross-family unevenness analysis and `D_only` follow-up).
+
 Confirmatory analysis of the registered study (`study/PREREG.md`, registered at commit `57c1c4a`, recorded in
 `study/REGISTRATION.md`; test pool drawn at `18a574f`).
 
