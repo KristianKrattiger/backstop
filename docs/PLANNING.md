@@ -1,10 +1,11 @@
 # backstop-diagnosis: planning notes
 
-Started 2026-11-21. Status: exploratory recon only; no confirmatory work has begun, and nothing here
-is a registered result. This file is the running record of what is known, what has been decided and by
-whom, and what is still open. It is not the design doc; that is
-`docs/superpowers/specs/2026-11-21-diagnosis-test-design.md`. The format follows backstop's
-`docs/PLANNING.md`.
+Started 2026-11-21. **Status: complete (2026-11-23).** Confirmatory study registered at `57c1c4a` (`study/PREREG.md`),
+confirmatory N=843 results (`cefc268`), labelled secondary N=1,000 results (`e6a378d`), post-hoc G2 breakdown
+(`790e11e`), and Task 12 exploratory extensions (`a3c3b5e`, `d3a3a58`, `90ac291`) are all recorded in
+`study/RESULTS.md`. This file is the running record of what is known, what has been decided and by whom, and what is
+still open. It is not the design doc; that is `docs/superpowers/specs/2026-11-21-diagnosis-test-design.md`. The format
+follows backstop's `docs/PLANNING.md`.
 
 ## Where this comes from
 
@@ -49,6 +50,7 @@ Note: spec section 4 lists three owner decisions (approach C, models, outcomes).
 | 2026-11-21 | Power method (Task 9, `study/power.py`): H2 exact McNemar simulated from the branched smoke's D-N0 discordance; H1 simulated under the branched model (D differs from N2 only on turns where its hint fires, coverage measured on the branched smoke; fired-turn recovery set so overall r_D = 0.40), Wilson lower bound and a turn-level sign test standing in for the paired task bootstrap; joint = both pass at 0.025 (conservative for Holm). Recommended n = the larger of the joint n at the measured discordance and at its Wilson 95% upper bound, when it fits 45 h (the discordance comes from 40 tasks) | designer's call |
 | 2026-11-21 | Confirmatory n and budget (Task 9, `evidence/outputs/power.txt`, inputs from the branched smoke `study/smoke_branched`, 40 tasks): D-N0 discordance 3/40 = 0.075 (Wilson 95% upper 0.199), refused class-B turns 0.375 per task, r_N2 1/13, D coverage on refused class-B turns 8/15, 0.965 min per task over all four arms. Joint n (H2 +0.05 at 0.025 with H1 at r_D 0.40) = 275 at the measured discordance, 675 at its upper bound. Recommended n = 675 tasks, 10.9 GPU h (cap 45 h; n that fits 45 h is 2775). At n 675 the minimum detectable H2 gain (power 0.80) is 0.035 at the measured discordance, 0.050 at its upper bound. Test pool: build_pool --k 810 | designer's call (Amendment 1 C), goes to the owner at the PREREG |
 | 2026-11-23 | Exploratory Task 12 model selection (`extension/smoke/model_smoke_report.txt`): all 5 older pulled 7–9B models (`mistral:7b`, `granite3.3:8b`, `granite3.1-dense:8b`, `glm4:9b`, `command-r7b:latest`) failed the tool-calling smoke gate (reproducing backstop 2026-11-17). Pulled next-gen candidates in Spec §5.6 order: **`ministral-3:8b`** (Mistral; 9/10 turn-0 executed, 0% lookalikes) and **`gemma4:e4b`** (Gemma; 8/10 turn-0 executed, 0% lookalikes) both passed and are selected as the two new 7–9B families on fresh test seeds (`extension/pool_ext.jsonl`, n = 250 tasks x 4 arms N0,N2,D,H) | exploratory extension (owner approved 2026-11-23: 2 new families first, then `tau2-bench`) |
+| 2026-11-23 | Exploratory Task 12 Part 2B (`tau2-bench` retail smoke gate, `external/runs/tau2_retail_qwen2.5-7b_report.txt`, commit `90ac291`): 20 retail tasks with `qwen2.5:7b` agent + user simulator yielded `floor = 2/20 (0.100)` vs. `N0 = 1/20 (0.050)` (0 non-trivial DB-modifying tasks passed; 84/125 tool errors; 5 floor / 2 N0 tasks hit OpenAI `AuthenticationError` in `tau2-bench`'s default NL-assertion evaluator). Per Spec §5.6 & `docs/external_recon.md`, `tau2-bench` is dropped and reported honestly | exploratory extension (pre-specified smoke gate) |
 
 ## What recon found (2026-11-21, nothing run, sources in `docs/external_recon.md`)
 
@@ -68,6 +70,9 @@ Note: spec section 4 lists three owner decisions (approach C, models, outcomes).
 | Date | What | Numbers | Source |
 |---|---|---|---|
 | 2026-11-21 | Rule D (`diag/diagnose.py`, v7 after review fixes) on backstop stage 1 N2, stage 2 F2 and probe H runs: first error refusal per turn, 1835 cases deduplicated per model. Dev data, in-sample (D was tuned on these cases) | All refusals: coverage 0.259, precision 0.624. Skipped prerequisite, backstop definition (n=492): coverage 0.642, precision 0.902. First remaining GT name != failed call (n=684): 0.494/0.876. qwen2.5:7b only: 0.339/0.606 overall, 0.730/0.896 on the backstop-definition subset. Precision counts only this turn's ground-truth names, so it is a lower bound | `evidence/outputs/dev_eval_d.txt` (`scripts/dev_eval_d.py`); per-version outputs `dev_eval_d_v5..v7.txt` |
+| 2026-11-22 | Confirmatory study (`qwen2.5:7b`, N=843 registered code `57c1c4a`) + labelled secondary (N=1,000, Deviation 1–2) | Verdict `Gain not clean (as in stage 1)`: H1 HOLDS (`0.421` vs `0.160`, Holm `p=0.0001`), H2 HOLDS (`0.388` vs `0.331`, `b=58, c=10`, Holm `p=0.0000`), G1 HOLDS (`0.040`), G2 FAILS (`2.579`, p95 `3.524` vs `1.744`); N=1,000 matches (`r_D=0.436`, H2 `0.393` vs `0.340`, G2 `2.448`) | `study/RESULTS.md`, `study/analysis/report.txt`, `study/analysis/report_1000_secondary.txt`, `evidence/outputs/posthoc_g2.txt` |
+| 2026-11-23 | Task 12 Part 2A exploratory extension (`ministral-3:8b`, `gemma4:e4b`, N=250 each on `extension/pool_ext.jsonl`) | Both `Gain not clean`: H1 fails on both (`ministral-3:8b` `0.185` vs `0.218`, H2 fail; `gemma4:e4b` `0.467` vs `0.447`, H2 HOLDS `0.556` vs `0.496` `b=15, c=0` driven by plain N2 `0.552`). G1 HOLDS 3/3; G2 FAILS 3/3; hint-fired wrong/call (`0.061`/`0.108`/`0.020`) vs no-hint fallback (`0.170`/`0.178`/`0.174`) | `extension/analysis/report.txt`, `extension/analysis/ministral-3-8b_report.txt`, `extension/analysis/gemma4-e4b_report.txt` |
+| 2026-11-23 | Task 12 Part 2B external benchmark smoke gate (`tau2-bench` retail, 20 tasks, `qwen2.5:7b` agent + user) | Dropped: `floor` `2/20 = 0.100` vs `N0` `1/20 = 0.050` (84/125 tool errors, 0 DB-modifying tasks passed) | `external/runs/tau2_retail_qwen2.5-7b_report.txt` |
 
 ## Known risks
 

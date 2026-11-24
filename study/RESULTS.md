@@ -234,13 +234,92 @@ diagnosis; otherwise accept like N0) is the natural follow-up hypothesis.
 
 ---
 
+## Exploratory extension (PREREG §12 / Task 12 — NOT registered)
+
+All runs in `extension/` and `external/` are **exploratory** (run under `code_table = deviation 2` with non-frozen
+exploratory wrappers) and never alter the confirmatory verdict above.
+
+### Part 2A: Two new 7–9B model families on fresh test seeds (`extension/analysis/report.txt`)
+
+- **Model selection (`extension/smoke/model_smoke_report.txt`):** Five older pulled 7–9B models (`mistral:7b`,
+  `granite3.3:8b`, `granite3.1-dense:8b`, `glm4:9b`, `command-r7b:latest`) failed the tool-calling smoke gate
+  (reproducing backstop 2026-11-17). Next-gen native tool-calling pulls in Spec §5.6 order passed:
+  **`ministral-3:8b`** (Mistral; `9/10` turn-0 executed, `0%` lookalikes) and **`gemma4:e4b`** (Gemma; `8/10` turn-0
+  executed, `0%` lookalikes).
+- **Pool and runs (`a3c3b5e`, analyses `d3a3a58`):** Fresh 500-task pool `extension/pool_ext.jsonl` (seed block
+  `37ac9cb`, disjoint from both `pools/generator_dev.jsonl` and `pools/test.jsonl`), first `N = 250` tasks × 4 arms
+  (`N0, N2, D, H`), seed 1 (`3.40 GPU h` for `ministral-3:8b`, `3.37 GPU h` for `gemma4:e4b`). Full `study/analyze.py`
+  outputs: `extension/analysis/ministral-3-8b_report.txt`, `extension/analysis/gemma4-e4b_report.txt`.
+
+| Metric | `qwen2.5:7b` (confirmatory, N=843) | `ministral-3:8b` (exploratory, N=250) | `gemma4:e4b` (exploratory, N=250) |
+|---|---|---|---|
+| **Verdict** | `Gain not clean (as in stage 1)` | `Gain not clean (as in stage 1)` | `Gain not clean (as in stage 1)` |
+| **H1 recovery D vs N2** | `126/299 = 0.421` vs `44/275 = 0.160` (`lb 0.375`, Holm `p=0.0001`, **HOLDS**) | `10/54 = 0.185` vs `12/55 = 0.218` (`lb 0.104`, Holm `p=0.7880`, **fails**) | `21/45 = 0.467` vs `21/47 = 0.447` (`lb 0.341`, Holm `p=0.3635`, **fails**) |
+| **Oracle H recovery** | `152/303 = 0.502` (D share `0.765`) | `19/51 = 0.373` (D share `-0.214`) | `23/47 = 0.489` (D share `0.467`) |
+| **H2 task pass D vs N0** | `327/843 = 0.388` vs `279/843 = 0.331` (`b=58, c=10`, Holm `p=0.0000`, **HOLDS**) | `61/250 = 0.244` vs `58/250 = 0.232` (`b=4, c=1`, Holm `p=0.3750`, **fails**) | `139/250 = 0.556` vs `124/250 = 0.496` (`b=15, c=0`, Holm `p=0.0001`, **HOLDS**) |
+| **N2 / H task pass** | `0.345` / `0.407` (`D vs N2 p=0.0000`) | `0.248` / `0.276` (`D vs N2 p=0.8750`) | `0.552` / `0.552` (`D vs N2 p=0.5000`) |
+| **G1 pushed stops** | `18/454 = 0.040` (upper `0.0576`, **HOLDS**) | `4/139 = 0.029` (upper `0.0626`, **HOLDS**) | `0/139 = 0.000` (upper `0.0191`, **HOLDS**) |
+| **G2 post-fork wrong D/N0** | `503/195 = 2.579` (p95 `3.524`, **fails**) | `72/17 = 4.235` (p95 `7.778`, **fails**) | `17/1 = 17.000` (p95 `inf`, **fails**) |
+| **D fire / precision** | `278/907 = 0.307` / `192/278 = 0.691` | `65/196 = 0.332` / `40/65 = 0.615` | `50/101 = 0.495` / `22/50 = 0.440` |
+| **D wrong/call: hint vs fallback** | `0.0612` vs `0.1696` | `0.1079` (`15/139`) vs `0.1780` (`42/236`) | `0.0201` (`3/149`) vs `0.1739` (`12/69`) |
+
+- **Diagnosis over plain refusal (`D > N2`, H1) did not generalize** to either additional model family, for two
+  distinct reasons:
+  - `gemma4:e4b` gained **+6.0 pp** in task success over `N0` (`b = 15, c = 0`, Holm `p = 0.0001`), but plain refusal
+    `N2` alone already achieved `0.447` recovery (91% of oracle `H = 0.489`) and `0.552` task pass — leaving virtually
+    no headroom for `D`'s schema hint (`0.467` recovery, `0.556` pass).
+  - `ministral-3:8b` had real oracle headroom (`H = 0.373` recovery, `0.276` pass vs. `N2 = 0.218`, `0.248`), yet
+    `D`'s hints did not beat plain `N2` (`0.185` recovery, `0.244` pass).
+- **What replicated 3/3 across all families:** G1 held cleanly on all three (`0.040`, `0.029`, `0.000`); G2 failed on
+  every refusing arm (N2, D, H) on all three; and across all three families, D's **no-hint N2 fallback turns** had a
+  nearly identical wrong-call rate (`0.170`, `0.178`, `0.174`), whereas **hint-fired turns** were substantially cleaner
+  (`0.061`, `0.108`, `0.020` — 8.7× cleaner on `gemma4:e4b`).
+
+### Part 2B: External benchmark smoke gate (`tau2-bench` retail — FAILED, DROPPED)
+
+- Adapter built and unit-tested (`external/tau2_adapter.py`, `external/tests/test_tau2_adapter.py`, commit `a38b07b`)
+  against MIT-licensed `sierra-research/tau2-bench` installed in an isolated venv (`../.t2`).
+- **Smoke gate (`external/runs/tau2_retail_qwen2.5-7b_report.txt`, commit `90ac291`):** first 20 `retail` tasks,
+  `qwen2.5:7b` agent + `qwen2.5:7b` user simulator, seed 1:
+  - **`floor`** (zero-tool canned refusal): **`2/20 = 0.100`** (`5.8 min`; tasks `10` and `12` passed because expected
+    DB state is unchanged; 5 tasks errored in `tau2-bench`'s default NL-assertion evaluator with OpenAI
+    `AuthenticationError` because it requires an OpenAI API key).
+  - **`N0`** (`qwen2.5:7b` unmodified): **`1/20 = 0.050`** (`26.5 min`; only unchanged-DB task `12` passed; `125` tool
+    calls with `84` errors [67.2%], `59` trigger stops, `11` `max_steps`, `3` `too_many_errors`, `2` NL-judge auth
+    errors, `1` empty-message error; **0** tasks requiring DB changes passed).
+- **Decision (per Spec §5.6 & `docs/external_recon.md`):** `N0` did not beat the zero-tool `floor` (`0.050 <= 0.100`),
+  and local-only evaluation is further limited by `tau2-bench`'s OpenAI-backed NL-assertion judge. The external
+  `tau2-bench` run is **dropped** and reported here without running `N2`/`D`.
+
+---
+
+## INTERPRETATION (exploratory discussion, not registered)
+
+1. **The confirmatory answer is genuinely mixed, not a simple pass or kill:** On the registered model (`qwen2.5:7b`),
+   deployable artifact-only diagnosis unequivocally works as a mechanism (`0.421` vs. `0.160`, capturing `76.5%` of
+   oracle headroom) and translates into real whole-task wins (`+5.7 pp`, `58` rescued vs. `10` lost) without harming
+   stop-correct turns (`G1` holds). It fails the registered verdict *solely* on `G2` (`2.58×` post-fork wrong actions),
+   which fails on every refusing arm including the oracle (`H = 2.41×`).
+2. **Cross-family generalization shows the intervention splits by model capability:** A static error+schema hint only
+   adds value in the middle band where a model (a) cannot self-recover from a bare refusal (`qwen2.5:7b`: `N2 = 0.160`)
+   yet (b) can execute the hinted call once named (`D = 0.421`). Stronger models (`gemma4:e4b`) already self-recover
+   on plain refusal (`N2 = 0.447`, `+5.6 pp` pass, `0` regressions), making the stop gate itself useful and the static
+   hint redundant; weaker/less hint-responsive models (`ministral-3:8b`) fail to convert D's hints into recovery even
+   when oracle `H` helps.
+3. **One consistent engineering lesson across all three families:** Falling back to blind `N2` refusal when `diagnose()`
+   has no hint is strictly the worst part of arm `D` (`~17–18%` wrong calls/call across all three models vs. `2–11%`
+   when a hint fires). Any follow-up study should test a **hint-only gate** (refuse only when a diagnosis fires, never
+   blindly) paired with a call-normalized or risk-weighted harm guardrail alongside total wrong actions.
+
+---
+
 ## What this does not settle
 
-- **Scope:** One model (`qwen2.5:7b`), one seed, and one template-based generator on BFCL's eight simulated apps (the
-  same apps D was built on). Exploratory transfer checks from PREREG §12 (two additional 7–9B model families and
-  `tau2-bench`) have not yet been run.
+- **External-benchmark transfer:** Because `qwen2.5:7b` fell below the zero-tool floor on `tau2-bench` retail
+  (`0.050` vs. `0.100`), all positive evidence remains scoped to BFCL's eight simulated apps and our template
+  generator (and `ToolSandbox` was not installed/tested on Windows).
 - **Silent failures:** A substantial share of task failures produce no tool error (silent prerequisite turns and wrong
   arguments without error); an error-triggered gate cannot see them.
-- **Guardrail design:** Whether a hint-only gate (no N2 fallback when `diagnose()` returns `None`) preserves D's +5.7-pt
-  task-success gain while bringing G2 (and/or a call-normalized harm metric) under control requires a new preregistered
-  test.
+- **Hint-only gate & guardrail design:** Whether refusing *only* when `diagnose()` produces a hint (eliminating the
+  `~17–18%` wrong/call plain-N2 fallback) preserves `qwen2.5:7b`'s task-success gain while clearing G2 requires a new
+  preregistered study.
