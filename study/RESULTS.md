@@ -291,6 +291,40 @@ exploratory wrappers) and never alter the confirmatory verdict above.
   and local-only evaluation is further limited by `tau2-bench`'s OpenAI-backed NL-assertion judge. The external
   `tau2-bench` run is **dropped** and reported here without running `N2`/`D`.
 
+### Exploratory Follow-up: Hint-Gated Stop Gate (`D_only`, `extension/hint_only.py`, NOT registered)
+
+Directly testing the post-hoc hypothesis above: refuse an unresolved-error stop **only when `diagnose()` produces a
+hint**, and accept the stop (`reason="no_hint"`) otherwise — eliminating the noisy plain-N2 fallback (`extension/hint_only.py`,
+`489797e`, runs & reports committed in `extension/hint_only_runs/` and `extension/analysis/hint_only_*.txt`). Reused
+read-only prefix caches from `study/runs/` and `extension/runs/`; only mixed tasks (53 on `qwen2.5:7b` N=1,000, 10 on
+`gemma4:e4b`, 9 on `ministral-3:8b`) executed fresh GPU calls.
+
+| Model (N) | Arm | Task pass (`vs N0` `b/c`) | G1 pushed stops | Post-fork wrong (`D/N0`, p95) | Post-fork wrong/call (`arm` vs `N0`) | Post-fork high-stakes (`arm` vs `N0`) | Whole-task wrong (`x N0`) |
+|---|---|---|---|---|---|---|---|
+| `qwen2.5:7b` (843) | `D` | `0.388` (`58 / 10`) | `0.0396` (`18/454`) | `503/195 = 2.579` (p95 `3.524`) | `0.1169` vs `0.1015` | `89` vs `51` | `1,544` (`1.249×`) |
+| `qwen2.5:7b` (843) | **`D_only`** | **`0.389` (`49 / 0`, `p=0.0000`)** | **`0.0110` (`5/454`)** | **`135/91 = 1.484`** (p95 `2.111`) | **`0.0580` vs `0.0838`** | **`10` vs `11`** | **`1,280` (`1.036×`)** |
+| `qwen2.5:7b` (1,000) | `D` | `0.393` (`66 / 13`) | `0.0457` (`25/547`) | `563/230 = 2.448` (p95 `3.254`) | `0.1074` vs `0.0981` | `104` vs `64` | `1,740` (`1.237×`) |
+| `qwen2.5:7b` (1,000) | **`D_only`** | **`0.395` (`56 / 1`, `p=0.0000`)** | **`0.0128` (`7/547`)** | **`155/102 = 1.520`** (p95 `2.120`) | **`0.0582` vs `0.0849`** | **`15` vs `13`** | **`1,460` (`1.038×`)** |
+| `gemma4:e4b` (250) | `D` | `0.556` (`15 / 0`) | `0.0000` (`0/139`) | `17/1 = 17.000` (p95 `inf`) | `0.0514` vs `0.0095` | `0` vs `0` | `77` (`1.262×`) |
+| `gemma4:e4b` (250) | **`D_only`** | **`0.552` (`14 / 0`, `p=0.0001`)** | **`0.0000` (`0/139`)** | **`4/1 = 4.000`** (p95 `inf`) | **`0.0157` vs `0.0133`** | **`0` vs `0`** | **`64` (`1.049×`)** |
+| `ministral-3:8b` (250) | `D` | `0.244` (`4 / 1`) | `0.0288` (`4/139`) | `72/17 = 4.235` (p95 `7.778`) | `0.1457` vs `0.0726` | `8` vs `3` | `159` (`1.529×`) |
+| `ministral-3:8b` (250) | **`D_only`** | **`0.244` (`3 / 0`, `p=0.2500`)** | **`0.0000` (`0/139`)** | **`15/4 = 3.750`** (p95 `13.000`) | **`0.0718` vs `0.0412`** | **`2` vs `2`** | **`115` (`1.106×`)** |
+
+- **Eliminating the blind N2 fallback eliminated regressions and collapsed harm without losing any gain:**
+  - On `qwen2.5:7b` (N=843), `D_only` **matched and slightly exceeded `D`'s task pass** (`328/843 = 0.389` vs.
+    `327/843 = 0.388`) while cutting regressions from **10 down to 0** (`b = 49, c = 0`; at N=1,000, `56` rescued vs. `1`
+    lost), slashing G1 pushed stops **3.6×** (`0.0396 → 0.0110`), dropping post-fork high-stakes wrong actions **below
+    N0** (`10` vs. `11`, down from `89` vs. `51`), cutting post-fork wrong/call **31% below N0** (`0.0580` vs.
+    `0.0838`), and pulling the post-fork G2 **point ratio** below the `1.744` ceiling (`1.484`, LOTO `[1.407, 1.663]`;
+    whole-task wrong actions `1.036×` N0).
+  - Under the strict registered `G2` bootstrap 95th-percentile rule, `D_only` still technically misses `1.744`
+    (`p95 = 2.111` at N=843; `2.120` at N=1,000; `inf` on `gemma4:e4b` at `4/1`) solely because agreeing with `N0` on
+    >80% of tasks shrinks the post-fork denominator (`N0` makes only `91` wrong actions on `qwen` and `1` on `gemma4`),
+    widening the ratio bootstrap tail even when net added wrong actions are tiny (`+44` across 843 tasks on `qwen`,
+    `+3` across 250 tasks on `gemma4`, McNemar any-wrong `p = 0.250` on `gemma4`).
+  - Note: `D_only` is exploratory and evaluated on the same test sets (`pools/test.jsonl`, `extension/pool_ext.jsonl[:250]`);
+    a prospective out-of-sample check on unseen tasks is needed before making confirmatory claims.
+
 ---
 
 ## INTERPRETATION (exploratory discussion, not registered)
