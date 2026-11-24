@@ -1,0 +1,30 @@
+{
+ "state": "done",
+ "pid": 44048,
+ "pool": "extension/pool_ext.jsonl",
+ "models": [
+  "ministral-3:8b",
+  "gemma4:e4b"
+ ],
+ "arms": [
+  "N0",
+  "N2",
+  "D",
+  "H"
+ ],
+ "seeds": [
+  1
+ ],
+ "limit": 250,
+ "n_tasks": 250,
+ "code_table": "deviation 2",
+ "updated": "2026-11-23T19:28:35-08:00",
+ "ollama": {
+  "ollama_version": "0.40.16",
+  "models": {
+   "ministral-3:8b": "1922accd5827ebe6829e536369195db25eaf664528dc66206d646ea3bb386b71",
+   "gemma4:e4b": "dc35e8d9c6061baa6f0fa870975ab6932e2542b579b13ea0f199fa4bb7300c9c"
+  }
+ },
+ "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]"
+}

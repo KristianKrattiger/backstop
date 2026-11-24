@@ -1,0 +1,10 @@
+2026-11-23T12:05:17-08:00 run started: models ['ministral-3:8b', 'gemma4:e4b'] arms ['N0', 'N2', 'D', 'H'] seeds [1] tasks 250 code_table=deviation 2
+2026-11-23T12:15:30-08:00 run stopped: ModelUnavailable: gen_567183093 N2: model calls failed 3 times; nothing written for it; fix the model and re-run with --resume
+2026-11-23T12:16:41-08:00 run started: models ['ministral-3:8b', 'gemma4:e4b'] arms ['N0', 'N2', 'D', 'H'] seeds [1] tasks 250 code_table=deviation 2 (resume)
+2026-11-23T14:00:24-08:00 run stopped: ModelUnavailable: gen_866074884 N2: model calls failed 3 times; nothing written for it; fix the model and re-run with --resume
+2026-11-23T14:01:18-08:00 run started: models ['ministral-3:8b', 'gemma4:e4b'] arms ['N0', 'N2', 'D', 'H'] seeds [1] tasks 250 code_table=deviation 2 (resume)
+2026-11-23T14:55:01-08:00 pause requested
+2026-11-23T14:59:39-08:00 paused before the next task (model unloaded)
+2026-11-23T15:33:20-08:00 resume requested
+2026-11-23T15:33:21-08:00 resumed
+2026-11-23T19:28:35-08:00 run complete
