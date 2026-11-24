@@ -1,0 +1,19 @@
+=== exploratory hint-only (gemma4:e4b, N=250) (model=gemma4:e4b, N=250) ===
+  D_only Verdict: Gain not clean (as in stage 1) (H1=pass, H2=pass, G1=pass, G2=fail)
+  H2 task success (full-population paired):
+    N0     : 124/250 = 0.496
+    N2     : 138/250 = 0.552
+    D      : 139/250 = 0.556  (vs N0: b=15, c=0)
+    D_only : 138/250 = 0.552  (vs N0: b=14, c=0, Holm p=0.0001)
+    D_only vs N2: b=2, c=2 (one-sided p=0.6875)
+    D_only vs D : D_only-only=0, D-only=1
+  H1 recovery (NOTE: D_only refuses only hint-fired stops, changing denominator):
+    D_only 18/26 = 0.692 (lb 0.538) vs N2 21/47 = 0.447 (Holm p=0.0010)
+  G1 pushed stops (stop-correct turns refused then changed):
+    D      : 0.0000 (Wilson upper 0.0191)
+    D_only : 0.0000 (Wilson upper 0.0191 vs 0.1390 -> HOLDS)
+  G2 post-fork wrong actions vs N0 (ceiling 1.744):
+    D      : wrong 17 vs 1, ratio 17.000 (p95 inf) | calls 331 vs 105 (3.15x), rate 0.0514 vs 0.0095 | high_stakes 0 vs 0 | forked=43
+    D_only : wrong 4 vs 1, ratio 4.000 (p95 inf -> fails) | calls 255 vs 75 (3.40x), rate 0.0157 vs 0.0133 | high_stakes 0 vs 0 | forked=33 (N0=0 calls in 12)
+    D_only G2 robust: LOTO [3.000, inf], McNemar any-wrong D_only-only=2, N0-only=0 (p=0.2500)
+  Whole-task wrong actions: N0=61, D=77 (1.262x), D_only=64 (1.049x)

@@ -1,0 +1,19 @@
+=== exploratory hint-only (qwen2.5:7b, N=1000) (model=qwen2.5:7b, N=1000) ===
+  D_only Verdict: Gain not clean (as in stage 1) (H1=pass, H2=pass, G1=pass, G2=fail)
+  H2 task success (full-population paired):
+    N0     : 340/1000 = 0.340
+    N2     : 352/1000 = 0.352
+    D      : 393/1000 = 0.393  (vs N0: b=66, c=13)
+    D_only : 395/1000 = 0.395  (vs N0: b=56, c=1, Holm p=0.0000)
+    D_only vs N2: b=56, c=13 (one-sided p=0.0000)
+    D_only vs D : D_only-only=15, D-only=13
+  H1 recovery (NOTE: D_only refuses only hint-fired stops, changing denominator):
+    D_only 105/167 = 0.629 (lb 0.573) vs N2 58/315 = 0.184 (Holm p=0.0001)
+  G1 pushed stops (stop-correct turns refused then changed):
+    D      : 0.0457 (Wilson upper 0.0628)
+    D_only : 0.0128 (Wilson upper 0.0234 vs 0.1390 -> HOLDS)
+  G2 post-fork wrong actions vs N0 (ceiling 1.744):
+    D      : wrong 563 vs 230, ratio 2.448 (p95 3.254) | calls 5244 vs 2345 (2.24x), rate 0.1074 vs 0.0981 | high_stakes 104 vs 64 | forked=361
+    D_only : wrong 155 vs 102, ratio 1.520 (p95 2.120 -> fails) | calls 2663 vs 1202 (2.22x), rate 0.0582 vs 0.0849 | high_stakes 15 vs 13 | forked=176 (N0=0 calls in 35)
+    D_only G2 robust: LOTO [1.422, 1.681], McNemar any-wrong D_only-only=36, N0-only=13 (p=0.0007)
+  Whole-task wrong actions: N0=1407, D=1740 (1.237x), D_only=1460 (1.038x)
